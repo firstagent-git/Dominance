@@ -125,7 +125,38 @@ export function findSpawn(heights, width, height, rng, margin = 40, tankWidth = 
   return { x: best, y: heights[best] };
 }
 
-// Check a tank footprint is free of other tanks.
+// Find a spawn point that is at least `minDist` (horizontal px) away from every
+// already-placed tank. Returns null if no valid point was found in the tries.
+export function findSpawnApart(heights, width, height, rng, placed, minDist, margin = 40, tankWidth = 26) {
+  for (let tries = 0; tries < 300; tries++) {
+    const x = margin + tankWidth + Math.floor(rng() * (width - 2 * (margin + tankWidth)));
+    const y = heights[x];
+    if (y > 60 && y < height - 20 && placed.every((p) => Math.abs(p.x - x) >= minDist)) return { x, y };
+  }
+  return null;
+}
+
+// Place `count` spawn points, each at least `minDist` apart. Retries the whole
+// placement if a random pass gets stuck; falls back to evenly spaced anchors
+// at (i + 0.5) * width / count, which are exactly width/count apart.
+export function placeSpawns(heights, width, height, rng, count, minDist) {
+  for (let attempt = 0; attempt < 50; attempt++) {
+    const placed = [];
+    let ok = true;
+    for (let i = 0; i < count; i++) {
+      const spot = findSpawnApart(heights, width, height, rng, placed, minDist);
+      if (!spot) { ok = false; break; }
+      placed.push(spot);
+    }
+    if (ok) return placed;
+  }
+  return Array.from({ length: count }, (_, i) => {
+    const x = Math.round((i + 0.5) * (width / count));
+    return { x, y: heights[x] };
+  });
+}
+
+// Check a rectangle (tank footprint) is free of other tanks and inside the world.
 export function isAreaFree(tanks, x, y, halfW, halfH, ignoreIndex = -1) {
   for (let i = 0; i < tanks.length; i++) {
     if (i === ignoreIndex) continue;
