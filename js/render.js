@@ -2,7 +2,7 @@
 import { surfaceY, WORLD_W, WORLD_H } from './terrain.js';
 import { TANK_HALF_H } from './physics.js';
 import { muzzlePosition } from './weapons.js';
-import { makeTankSprite, makeGroundTile, makeCloud, makeCrosshair } from './sprites.js';
+import { makeTankSprite, makeGroundTile, makeCloud } from './sprites.js';
 
 export function createRenderer(canvas) {
   const ctx = canvas.getContext('2d');
@@ -11,7 +11,6 @@ export function createRenderer(canvas) {
   const tankSprites = new Map();
   const groundTile = makeGroundTile(7);
   const cloud = makeCloud();
-  const crosshair = makeCrosshair();
   const clouds = Array.from({ length: 5 }, (_, i) => ({
     x: (i * 260 + 40) % WORLD_W, y: 30 + (i * 37) % 90, s: 0.7 + (i % 3) * 0.25,
   }));
@@ -133,26 +132,31 @@ export function createRenderer(canvas) {
     }
   }
 
+  // Aim indicator: only shows the direction the barrel is pointing (no trajectory
+  // preview, no landing marker). A short line with an arrowhead from the muzzle.
   function drawAimGuide(state) {
     const tank = state.tanks[state.current];
     if (!tank || !tank.alive || state.phase !== 'aim') return;
     const a = (state.aim.angle * Math.PI) / 180;
     const dir = tank.facing;
     const m = muzzlePosition(tank, state.aim.angle);
-    const speed = (state.aim.power / 100) * 620;
-    // dotted trajectory preview
-    let x = m.x, y = m.y;
-    let vx = Math.cos(a) * speed * dir;
-    let vy = -Math.sin(a) * speed;
-    ctx.fillStyle = 'rgba(255,255,255,0.85)';
-    for (let i = 0; i < 40; i++) {
-      vy += 340 / 60;
-      x += vx / 60;
-      y += vy / 60;
-      if (y >= surfaceY(state.heights, x, state.width)) break;
-      if (i % 3 === 0) ctx.fillRect(Math.round(x), Math.round(y), 2, 2);
-    }
-    ctx.drawImage(crosshair, Math.round(x - 10), Math.round(y - 10));
+    const len = 30;
+    const ex = m.x + Math.cos(a) * len * dir;
+    const ey = m.y - Math.sin(a) * len;
+    ctx.strokeStyle = 'rgba(255,255,255,0.9)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(Math.round(m.x), Math.round(m.y));
+    ctx.lineTo(Math.round(ex), Math.round(ey));
+    ctx.stroke();
+    // arrowhead
+    const ha = Math.atan2(ey - m.y, ex - m.x);
+    ctx.beginPath();
+    ctx.moveTo(Math.round(ex), Math.round(ey));
+    ctx.lineTo(Math.round(ex - 8 * Math.cos(ha - 0.5)), Math.round(ey - 8 * Math.sin(ha - 0.5)));
+    ctx.moveTo(Math.round(ex), Math.round(ey));
+    ctx.lineTo(Math.round(ex - 8 * Math.cos(ha + 0.5)), Math.round(ey - 8 * Math.sin(ha + 0.5)));
+    ctx.stroke();
   }
 
   function draw(state, t, dt) {

@@ -1,5 +1,5 @@
 // Bootstrap: menus, HUD, main loop, CPU turns, event wiring.
-import { createGame, update, fire, selectWeapon, drainEvents, currentTank, forceSkip, PLAYER_COLORS, START_LIVES } from './game.js';
+import { createGame, update, fire, selectWeapon, drainEvents, currentTank, forceSkip, chargePower, PLAYER_COLORS, START_LIVES } from './game.js';
 import { WEAPONS, getWeapon } from './weapons.js';
 import { chooseShot } from './ai.js';
 import { createRenderer } from './render.js';
@@ -21,6 +21,8 @@ let state = null;
 let cpuTimer = 0;
 let turnTimeLeft = 45;
 const TURN_SECONDS = 45;
+let charging = false;
+let chargeStart = 0;
 
 // ---------- menu ----------
 const slotNames = ['Alpha', 'Bravo', 'Charlie', 'Delta'];
@@ -104,6 +106,7 @@ function startGame(configs) {
   hudEl.classList.remove('hidden');
   turnTimeLeft = TURN_SECONDS;
   cpuTimer = 0;
+  charging = false;
   buildWeaponBarAmmo();
   refreshHud();
 }
@@ -139,7 +142,7 @@ function refreshHud() {
   el('hud-lives').textContent = state.players
     .map((pl) => `${pl.alive ? '❤'.repeat(Math.max(0, pl.lives)) : '💀'} `)
     .join(' ');
-  el('hud-aim').textContent = t ? `Angle ${Math.round(state.aim.angle)}° · Power ${Math.round(state.aim.power)}` : '';
+  el('hud-aim').textContent = t ? `Angle ${Math.round(state.aim.angle)}° · Power ${Math.round(state.aim.power)}${charging ? ' (charging…)' : ''}` : '';
   const w = t ? getWeapon(t.weapon) : null;
   el('hud-weapon').textContent = w ? `${w.name} ${w.ammo === Infinity ? '' : `(${t.ammo[w.id]})`}` : '';
   buildWeaponBarAmmo();
@@ -187,15 +190,24 @@ function handleHumanInput(dt) {
   const spd = 90;
   if (input.down('ArrowLeft')) state.aim.angle = Math.min(90, state.aim.angle + spd * dt);
   if (input.down('ArrowRight')) state.aim.angle = Math.max(0, state.aim.angle - spd * dt);
-  if (input.down('ArrowUp')) state.aim.power = Math.min(100, state.aim.power + spd * dt);
-  if (input.down('ArrowDown')) state.aim.power = Math.max(5, state.aim.power - spd * dt);
+  if (input.down('ArrowUp') && !charging) state.aim.power = Math.min(100, state.aim.power + spd * dt);
+  if (input.down('ArrowDown') && !charging) state.aim.power = Math.max(5, state.aim.power - spd * dt);
   if (input.down('KeyQ')) selectWeapon(state, prevWeapon(t.weapon));
   if (input.down('KeyE')) selectWeapon(state, nextWeapon(t.weapon));
   WEAPONS.forEach((w, i) => {
     const code = i === 9 ? 'Digit0' : `Digit${i + 1}`;
     if (input.down(code)) selectWeapon(state, w.id);
   });
-  if (input.down('Space')) tryFire();
+  // charge shot: hold Space to build power (ping-pong), release to fire
+  if (input.pressedOnce('Space')) {
+    charging = true;
+    chargeStart = performance.now();
+  }
+  if (charging) state.aim.power = chargePower(performance.now() - chargeStart);
+  if (input.releasedOnce('Space') && charging) {
+    charging = false;
+    tryFire();
+  }
   // mouse aim: angle towards cursor relative to tank, power by distance
   if (input.mouse.inside) {
     const dx = input.mouse.x - t.x;
@@ -204,10 +216,12 @@ function handleHumanInput(dt) {
       t.facing = dx >= 0 ? 1 : -1;
       state.aim.angle = Math.max(0, Math.min(90, (Math.atan2(dy, Math.abs(dx)) * 180) / Math.PI));
     }
-    const dist = Math.hypot(dx, dy);
-    state.aim.power = Math.max(5, Math.min(100, (dist / 500) * 100));
+    if (!charging) {
+      const dist = Math.hypot(dx, dy);
+      state.aim.power = Math.max(5, Math.min(100, (dist / 500) * 100));
+    }
   }
-  if (input.consumeClick()) tryFire();
+  if (input.consumeClick()) { charging = false; tryFire(); }
   if (input.down('KeyM')) { input.keys.delete('KeyM'); const m = audio.toggleMute(); el('btn-mute').textContent = m ? '🔇' : '🔊'; }
 }
 
@@ -245,6 +259,7 @@ function frame(now) {
       turnTimeLeft -= dt;
       if (turnTimeLeft <= 0) {
         turnTimeLeft = TURN_SECONDS;
+        charging = false;
         const t = currentTank(state);
         if (t && !t.player.isCPU) forceSkip(state);
       }
@@ -258,6 +273,7 @@ function frame(now) {
     refreshHud();
     renderer.draw(state, now / 1000, dt);
   }
+  input.endFrame();
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
