@@ -322,6 +322,14 @@ export function update(state, dt) {
   }
 }
 
+// Flip the current tank's barrel to the other side (keyboard aiming support).
+export function flipFacing(state) {
+  const t = currentTank(state);
+  if (!t || state.phase !== 'aim') return false;
+  t.facing *= -1;
+  return true;
+}
+
 // Charge-shot power curve: hold Space to charge, power ping-pongs 5..100..5.
 // The shot is released (fired) when Space is let go, at the current power.
 export function chargePower(elapsedMs, cycleMs = 2200) {
