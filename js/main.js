@@ -1,5 +1,5 @@
 // Bootstrap: menus, HUD, main loop, CPU turns, event wiring.
-import { createGame, update, fire, selectWeapon, drainEvents, currentTank, forceSkip, chargePower, PLAYER_COLORS, START_LIVES } from './game.js';
+import { createGame, update, fire, selectWeapon, drainEvents, currentTank, forceSkip, chargePower, flipFacing, PLAYER_COLORS, START_LIVES } from './game.js';
 import { WEAPONS, getWeapon } from './weapons.js';
 import { chooseShot } from './ai.js';
 import { createRenderer } from './render.js';
@@ -66,12 +66,28 @@ el('btn-start').addEventListener('click', () => {
 });
 
 el('btn-again').addEventListener('click', () => location.reload());
-el('btn-menu').addEventListener('click', () => location.reload());
+el('btn-menu').addEventListener('click', () => showMenu());
+el('btn-menu-hud').addEventListener('click', () => showMenu());
 el('btn-mute').addEventListener('click', () => {
   const m = audio.toggleMute();
   el('btn-mute').textContent = m ? '🔇' : '🔊';
 });
 el('btn-fire').addEventListener('click', () => tryFire());
+
+// Esc brings you back to the main menu at any time
+window.addEventListener('keydown', (e) => {
+  if (e.code === 'Escape') showMenu();
+});
+
+// Return to the main menu (no reload needed).
+function showMenu() {
+  state = null;
+  charging = false;
+  hudEl.classList.add('hidden');
+  overEl.classList.add('hidden');
+  menuEl.classList.remove('hidden');
+  buildSlots();
+}
 
 // weapon bar
 (function buildWeaponBar() {
@@ -192,6 +208,7 @@ function handleHumanInput(dt) {
   if (input.down('ArrowRight')) state.aim.angle = Math.max(0, state.aim.angle - spd * dt);
   if (input.down('ArrowUp') && !charging) state.aim.power = Math.min(100, state.aim.power + spd * dt);
   if (input.down('ArrowDown') && !charging) state.aim.power = Math.max(5, state.aim.power - spd * dt);
+  if (input.pressedOnce('Tab')) { flipFacing(state); audio.ui(); }
   if (input.down('KeyQ')) selectWeapon(state, prevWeapon(t.weapon));
   if (input.down('KeyE')) selectWeapon(state, nextWeapon(t.weapon));
   WEAPONS.forEach((w, i) => {

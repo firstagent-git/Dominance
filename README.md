@@ -23,6 +23,7 @@ Runs in any modern browser (deployed on **GitHub Pages**) and on **Linux**.
 ## How to play
 
 1. Choose 2–4 players; each slot can be a **human** (hot-seat) or a **CPU**.
+   Tanks spawn at least a screen-fraction apart (½ screen for 2 players, ⅓ for 3, ¼ for 4).
 2. On your turn: set the **angle**, then **hold Space to charge** the shot — power
    swings up and down while held — and **release Space to fire** at the current power.
    (Mouse click fires immediately at the aimed power.)
@@ -35,10 +36,12 @@ Runs in any modern browser (deployed on **GitHub Pages**) and on **Linux**.
 |-------|--------|
 | Mouse move | Aim at cursor (only the barrel direction is shown) |
 | ← / → or mouse | Adjust angle |
+| Tab | Flip shot direction to the other side |
 | ↑ / ↓ | Adjust power |
 | Hold Space, release to fire (or click) | Charge shot — power depends on hold time |
 | Q / E or 1–0 | Cycle / select weapon |
 | M | Mute |
+| Esc or ☰ MENU button | Back to main menu |
 
 ### Weapons
 
