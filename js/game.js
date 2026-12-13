@@ -321,6 +321,14 @@ export function update(state, dt) {
   }
 }
 
+// Charge-shot power curve: hold Space to charge, power ping-pongs 5..100..5.
+// The shot is released (fired) when Space is let go, at the current power.
+export function chargePower(elapsedMs, cycleMs = 2200) {
+  const phase = (elapsedMs % (cycleMs * 2)) / cycleMs; // 0..2
+  const t = phase <= 1 ? phase : 2 - phase; // ping-pong 0..1..0
+  return Math.round(5 + t * 95);
+}
+
 // Force-end the current turn without consuming ammo (used by the turn timer).
 export function forceSkip(state) {
   if (state.phase !== 'aim') return;
