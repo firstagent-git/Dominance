@@ -17,6 +17,27 @@ const menuEl = el('menu');
 const hudEl = el('hud');
 const overEl = el('gameover');
 
+// Register Esc -> main menu first, so it works even if some element is missing.
+window.addEventListener('keydown', (e) => {
+  if (e.code === 'Escape') showMenu();
+});
+
+// Null-safe event registration.
+function on(id, type, fn) {
+  const node = el(id);
+  if (node) node.addEventListener(type, fn);
+}
+
+// Return to the main menu (no reload needed).
+function showMenu() {
+  state = null;
+  charging = false;
+  if (hudEl) hudEl.classList.add('hidden');
+  if (overEl) overEl.classList.add('hidden');
+  if (menuEl) menuEl.classList.remove('hidden');
+  buildSlots();
+}
+
 let state = null;
 let cpuTimer = 0;
 let turnTimeLeft = 45;
@@ -48,10 +69,10 @@ function buildSlots() {
   });
 }
 
-el('sel-players').addEventListener('change', buildSlots);
+on('sel-players', 'change', buildSlots);
 buildSlots();
 
-el('btn-start').addEventListener('click', () => {
+on('btn-start', 'click', () => {
   audio.ensure();
   audio.ui();
   audio.startMusic();
@@ -65,29 +86,15 @@ el('btn-start').addEventListener('click', () => {
   startGame(configs);
 });
 
-el('btn-again').addEventListener('click', () => location.reload());
-el('btn-menu').addEventListener('click', () => showMenu());
-el('btn-menu-hud').addEventListener('click', () => showMenu());
-el('btn-mute').addEventListener('click', () => {
+on('btn-again', 'click', () => location.reload());
+on('btn-menu', 'click', () => showMenu());
+on('btn-menu-hud', 'click', () => showMenu());
+on('btn-mute', 'click', () => {
   const m = audio.toggleMute();
-  el('btn-mute').textContent = m ? '🔇' : '🔊';
+  const b = el('btn-mute');
+  if (b) b.textContent = m ? '🔇' : '🔊';
 });
-el('btn-fire').addEventListener('click', () => tryFire());
-
-// Esc brings you back to the main menu at any time
-window.addEventListener('keydown', (e) => {
-  if (e.code === 'Escape') showMenu();
-});
-
-// Return to the main menu (no reload needed).
-function showMenu() {
-  state = null;
-  charging = false;
-  hudEl.classList.add('hidden');
-  overEl.classList.add('hidden');
-  menuEl.classList.remove('hidden');
-  buildSlots();
-}
+on('btn-fire', 'click', () => tryFire());
 
 // weapon bar
 (function buildWeaponBar() {
@@ -239,7 +246,7 @@ function handleHumanInput(dt) {
     }
   }
   if (input.consumeClick()) { charging = false; tryFire(); }
-  if (input.down('KeyM')) { input.keys.delete('KeyM'); const m = audio.toggleMute(); el('btn-mute').textContent = m ? '🔇' : '🔊'; }
+  if (input.down('KeyM')) { input.keys.delete('KeyM'); const m = audio.toggleMute(); const b = el('btn-mute'); if (b) b.textContent = m ? '🔇' : '🔊'; }
 }
 
 function prevWeapon(id) {
