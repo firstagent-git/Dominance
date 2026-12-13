@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { generateTerrain, carveCircle, surfaceY, isSolid, findSpawn, makeRng, WORLD_W, WORLD_H } from '../js/terrain.js';
 import { stepProjectile, explode, settleTanks, checkFallout, damageAt, TANK_HALF_H } from '../js/physics.js';
-import { createGame, fire, update, selectWeapon, advanceTurn, START_LIVES, TANK_HP } from '../js/game.js';
+import { createGame, fire, update, selectWeapon, advanceTurn, forceSkip, chargePower, drainEvents, START_LIVES, TANK_HP } from '../js/game.js';
 import { WEAPONS, getWeapon, fireWeapon } from '../js/weapons.js';
 import { chooseShot } from '../js/ai.js';
 
@@ -213,6 +213,39 @@ test('fallout destroys a tank that leaves the world', () => {
   assert.equal(t.alive, false);
 });
 
+test('a ground-only explosion emits an explosion event (terrain redraw trigger)', () => {
+  const state = createGame({ playerConfigs: [{ name: 'A' }, { name: 'B' }], seed: 33 });
+  fire(state, { angle: 90, power: 30 }); // lob straight up, lands near shooter
+  let sawExplosion = false;
+  for (let i = 0; i < 60 * 15 && state.phase === 'resolving'; i++) {
+    update(state, 1 / 60);
+    for (const e of drainEvents(state)) if (e.type === 'explosion') sawExplosion = true;
+  }
+  assert.ok(sawExplosion, 'explosion event emitted even when no tank was hit');
+});
+
+test('chargePower ping-pongs between 5 and 100 while Space is held', () => {
+  const CYCLE = 2200;
+  assert.equal(chargePower(0, CYCLE), 5);
+  assert.equal(chargePower(CYCLE, CYCLE), 100); // peak at one full cycle
+  assert.equal(chargePower(2 * CYCLE, CYCLE), 5); // back to min after two cycles
+  assert.equal(chargePower(3 * CYCLE, CYCLE), 100); // and it repeats
+  const up = chargePower(CYCLE / 2, CYCLE);
+  const down = chargePower(CYCLE + CYCLE / 2, CYCLE);
+  assert.ok(up > 5 && up < 100 && down > 5 && down < 100, 'mid-charge is between min and max');
+  assert.equal(up, down, 'symmetric ping-pong');
+});
+
+test('forceSkip ends the turn without consuming weapon ammo', () => {
+  const state = createGame({ playerConfigs: [{ name: 'A' }, { name: 'B' }], seed: 402 });
+  const t = state.tanks[0];
+  const ammoBefore = { ...t.ammo };
+  forceSkip(state);
+  assert.equal(state.phase, 'aim');
+  assert.equal(state.current, 1);
+  assert.deepEqual(t.ammo, ammoBefore);
+});
+
 test('only the shell has infinite ammo', () => {
   const infinite = WEAPONS.filter((w) => w.ammo === Infinity).map((w) => w.id);
   assert.deepEqual(infinite, ['shell']);
@@ -226,7 +259,7 @@ test('bigger weapons carve bigger craters on ground impact', () => {
     const h = generateTerrain(7);
     const cy = surfaceY(h, 480, WORLD_W) - 5;
     const before = h.slice();
-    explode({ heights: h, width: WORLD_W, tanks: [] }, 480, cy, radius, 0);
+    explode({ heights: h, width: WORLD_W, tanks: [], events: [] }, 480, cy, radius, 0);
     let width = 0;
     for (let x = 0; x < WORLD_W; x++) if (h[x] !== before[x]) width++;
     return width;
