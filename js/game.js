@@ -41,6 +41,7 @@ export function createGame({ playerConfigs, seed = 1, width = WORLD_W, height = 
     aim: { angle: 45, power: 60 },
     winner: null, draw: false,
     lastShot: null,
+    terrainChanged: false,
   };
   newWind(state);
   return state;
@@ -318,6 +319,13 @@ export function update(state, dt) {
     const moved = settleTanks(state, 500);
     if (!moved) endTurn(state);
   }
+}
+
+// Force-end the current turn without consuming ammo (used by the turn timer).
+export function forceSkip(state) {
+  if (state.phase !== 'aim') return;
+  state.events.push({ type: 'skip', tank: state.current });
+  endTurn(state);
 }
 
 // Drain queued events (used by renderer/audio).
