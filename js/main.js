@@ -1,0 +1,259 @@
+// Bootstrap: menus, HUD, main loop, CPU turns, event wiring.
+import { createGame, update, fire, selectWeapon, drainEvents, currentTank, PLAYER_COLORS } from './game.js';
+import { WEAPONS, getWeapon } from './weapons.js';
+import { chooseShot } from './ai.js';
+import { createRenderer } from './render.js';
+import { createAudio } from './audio.js';
+import { createInput } from './input.js';
+import { makeWeaponIcon } from './sprites.js';
+
+const canvas = document.getElementById('game');
+const renderer = createRenderer(canvas);
+const audio = createAudio();
+const input = createInput(canvas);
+
+const el = (id) => document.getElementById(id);
+const menuEl = el('menu');
+const hudEl = el('hud');
+const overEl = el('gameover');
+
+let state = null;
+let cpuTimer = 0;
+let turnTimeLeft = 45;
+const TURN_SECONDS = 45;
+
+// ---------- menu ----------
+const slotNames = ['Alpha', 'Bravo', 'Charlie', 'Delta'];
+
+function buildSlots() {
+  const n = parseInt(el('sel-players').value, 10);
+  const box = el('player-slots');
+  box.innerHTML = '';
+  for (let i = 0; i < n; i++) {
+    const row = document.createElement('div');
+    row.className = 'slot';
+    row.innerHTML = `
+      <span class="swatch" style="background:${PLAYER_COLORS[i]}"></span>
+      <input maxlength="10" value="${slotNames[i]}" data-i="${i}" />
+      <button data-i="${i}">HUMAN</button>`;
+    box.appendChild(row);
+  }
+  box.querySelectorAll('button').forEach((b) => {
+    b.addEventListener('click', () => {
+      b.textContent = b.textContent === 'HUMAN' ? 'CPU' : 'HUMAN';
+      audio.ensure(); audio.ui();
+    });
+  });
+}
+
+el('sel-players').addEventListener('change', buildSlots);
+buildSlots();
+
+el('btn-start').addEventListener('click', () => {
+  audio.ensure();
+  audio.ui();
+  audio.startMusic();
+  const n = parseInt(el('sel-players').value, 10);
+  const configs = [];
+  for (let i = 0; i < n; i++) {
+    const name = el('player-slots').querySelector(`input[data-i="${i}"]`).value || slotNames[i];
+    const isCPU = el('player-slots').querySelector(`button[data-i="${i}"]`).textContent === 'CPU';
+    configs.push({ name, color: PLAYER_COLORS[i], isCPU });
+  }
+  startGame(configs);
+});
+
+el('btn-again').addEventListener('click', () => location.reload());
+el('btn-menu').addEventListener('click', () => location.reload());
+el('btn-mute').addEventListener('click', () => {
+  const m = audio.toggleMute();
+  el('btn-mute').textContent = m ? '🔇' : '🔊';
+});
+el('btn-fire').addEventListener('click', () => tryFire());
+
+// weapon bar
+(function buildWeaponBar() {
+  const bar = el('weapon-bar');
+  WEAPONS.forEach((w, i) => {
+    const b = document.createElement('button');
+    b.className = 'wbtn';
+    b.dataset.weapon = w.id;
+    const icon = makeWeaponIcon(w.id);
+    icon.style.cssText = 'width:14px;height:14px;image-rendering:pixelated;vertical-align:middle';
+    b.appendChild(icon);
+    b.appendChild(document.createTextNode(` ${i + 1 < 10 ? i + 1 : 0} ${w.name}`));
+    const ammo = document.createElement('span');
+    ammo.className = 'ammo';
+    b.appendChild(ammo);
+    b.title = w.desc;
+    b.addEventListener('click', () => {
+      if (selectWeapon(state, w.id)) { audio.ui(); refreshHud(); }
+    });
+    bar.appendChild(b);
+  });
+})();
+
+// ---------- game flow ----------
+function startGame(configs) {
+  state = createGame({
+    playerConfigs: configs,
+    seed: (Math.random() * 2 ** 31) | 0,
+  });
+  menuEl.classList.add('hidden');
+  overEl.classList.add('hidden');
+  hudEl.classList.remove('hidden');
+  turnTimeLeft = TURN_SECONDS;
+  cpuTimer = 0;
+  buildWeaponBarAmmo();
+  refreshHud();
+}
+
+function buildWeaponBarAmmo() {
+  document.querySelectorAll('.wbtn').forEach((b) => {
+    const w = getWeapon(b.dataset.weapon);
+    const t = state && currentTank(state);
+    const ammoSpan = b.querySelector('.ammo');
+    ammoSpan.textContent = w.ammo === Infinity ? '∞' : (t ? t.ammo[w.id] : w.ammo);
+    b.classList.toggle('empty', !!t && t.ammo[w.id] <= 0);
+    b.classList.toggle('active', !!t && t.weapon === w.id);
+  });
+}
+
+function tryFire() {
+  if (!state || state.phase !== 'aim') return;
+  if (fire(state)) {
+    turnTimeLeft = TURN_SECONDS;
+    refreshHud();
+  }
+}
+
+function refreshHud() {
+  if (!state) return;
+  const t = currentTank(state);
+  const p = t ? t.player : null;
+  el('hud-player').textContent = p ? `${p.name} — ${t.hp} HP` : '';
+  el('hud-player').style.color = p ? p.color : '#fff';
+  const windAbs = Math.abs(state.wind);
+  el('hud-wind').textContent = `Wind: ${state.wind === 0 ? '—' : state.wind > 0 ? `→ ${windAbs}` : `← ${windAbs}`}`;
+  el('hud-timer').textContent = `⏱ ${Math.ceil(turnTimeLeft)}s`;
+  el('hud-lives').textContent = state.players
+    .map((pl) => `${pl.alive ? '❤'.repeat(Math.max(0, pl.lives)) : '💀'} `)
+    .join(' ');
+  el('hud-aim').textContent = t ? `Angle ${Math.round(state.aim.angle)}° · Power ${Math.round(state.aim.power)}` : '';
+  const w = t ? getWeapon(t.weapon) : null;
+  el('hud-weapon').textContent = w ? `${w.name} ${w.ammo === Infinity ? '' : `(${t.ammo[w.id]})`}` : '';
+  buildWeaponBarAmmo();
+}
+
+// ---------- event → AV wiring ----------
+function handleEvents(events) {
+  for (const e of events) {
+    switch (e.type) {
+      case 'explosion':
+        renderer.spawnExplosion(e.x, e.y, e.radius);
+        audio.explosion(Math.min(2, 0.6 + e.radius / 25));
+        renderer.markTerrainDirty();
+        break;
+      case 'shot': audio.shoot(); break;
+      case 'damage': audio.hit(); renderer.spawnSparks(e.x, e.y, '#ffd54a', 6); break;
+      case 'kill': renderer.spawnExplosion(e.x, e.y, 26); break;
+      case 'teleportOut': case 'teleportIn': audio.teleport(); renderer.spawnSparks(e.x, e.y, '#4fc3f7', 14); break;
+      case 'bounce': renderer.spawnSparks(e.x, e.y, '#cfd8dc', 4); break;
+      case 'shield': audio.ui(); break;
+      case 'respawn': renderer.spawnSparks(e.x, e.y - 10, '#69f0ae', 12); break;
+      case 'gameover': showGameOver(e); break;
+    }
+  }
+}
+
+function showGameOver(e) {
+  hudEl.classList.add('hidden');
+  overEl.classList.remove('hidden');
+  if (e.draw) {
+    el('go-title').textContent = 'DRAW!';
+    el('go-sub').textContent = 'everyone was destroyed';
+  } else {
+    const w = state.players[e.winner];
+    el('go-title').textContent = `${w.name} WINS!`;
+    el('go-title').style.color = w.color;
+    el('go-sub').textContent = `last tank force standing · round ${state.round}`;
+  }
+}
+
+// ---------- per-frame input handling ----------
+function handleHumanInput(dt) {
+  const t = currentTank(state);
+  if (!t || state.phase !== 'aim' || t.player.isCPU) return;
+  const spd = 90;
+  if (input.down('ArrowLeft')) state.aim.angle = Math.min(90, state.aim.angle + spd * dt);
+  if (input.down('ArrowRight')) state.aim.angle = Math.max(0, state.aim.angle - spd * dt);
+  if (input.down('ArrowUp')) state.aim.power = Math.min(100, state.aim.power + spd * dt);
+  if (input.down('ArrowDown')) state.aim.power = Math.max(5, state.aim.power - spd * dt);
+  if (input.down('KeyQ')) selectWeapon(state, prevWeapon(t.weapon));
+  if (input.down('KeyE')) selectWeapon(state, nextWeapon(t.weapon));
+  WEAPONS.forEach((w, i) => {
+    const code = i === 9 ? 'Digit0' : `Digit${i + 1}`;
+    if (input.down(code)) selectWeapon(state, w.id);
+  });
+  if (input.down('Space')) tryFire();
+  // mouse aim: angle towards cursor relative to tank, power by distance
+  if (input.mouse.inside) {
+    const dx = input.mouse.x - t.x;
+    const dy = (t.y - 12) - input.mouse.y;
+    if (Math.abs(dx) > 4) {
+      t.facing = dx >= 0 ? 1 : -1;
+      state.aim.angle = Math.max(0, Math.min(90, (Math.atan2(dy, Math.abs(dx)) * 180) / Math.PI));
+    }
+    const dist = Math.hypot(dx, dy);
+    state.aim.power = Math.max(5, Math.min(100, (dist / 500) * 100));
+  }
+  if (input.consumeClick()) tryFire();
+  if (input.down('KeyM')) { input.keys.delete('KeyM'); const m = audio.toggleMute(); el('btn-mute').textContent = m ? '🔇' : '🔊'; }
+}
+
+function prevWeapon(id) {
+  const i = WEAPONS.findIndex((w) => w.id === id);
+  return WEAPONS[(i - 1 + WEAPONS.length) % WEAPONS.length].id;
+}
+function nextWeapon(id) {
+  const i = WEAPONS.findIndex((w) => w.id === id);
+  return WEAPONS[(i + 1) % WEAPONS.length].id;
+}
+
+// ---------- main loop ----------
+let last = performance.now();
+function frame(now) {
+  const dt = Math.min(0.05, (now - last) / 1000);
+  last = now;
+  if (state) {
+    handleHumanInput(dt);
+    if (state.phase === 'aim' && currentTank(state)?.player.isCPU) {
+      cpuTimer += dt;
+      if (cpuTimer > 0.8) {
+        cpuTimer = 0;
+        const t = currentTank(state);
+        const shot = chooseShot(state, t, 1);
+        selectWeapon(state, shot.weaponId);
+        state.aim.angle = shot.angle;
+        state.aim.power = shot.power;
+        tryFire();
+      }
+    } else {
+      cpuTimer = 0;
+    }
+    if (state.phase === 'aim') {
+      turnTimeLeft -= dt;
+      if (turnTimeLeft <= 0) {
+        turnTimeLeft = TURN_SECONDS;
+        const t = currentTank(state);
+        if (t && !t.player.isCPU) { selectWeapon(state, 'skip'); tryFire(); }
+      }
+    }
+    update(state, dt);
+    handleEvents(drainEvents(state));
+    refreshHud();
+    renderer.draw(state, now / 1000, dt);
+  }
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
