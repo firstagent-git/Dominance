@@ -63,6 +63,7 @@ export function explode(state, cx, cy, radius, maxDamage, { carve = true } = {})
     }
   }
   events.push({ type: 'explosion', x: cx, y: cy, radius });
+  if (state.events) state.events.push(...events); // notify renderer/audio even on ground-only hits
   return events;
 }
 

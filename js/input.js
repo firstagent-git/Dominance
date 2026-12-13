@@ -1,13 +1,19 @@
 // Keyboard + mouse input state.
 export function createInput(canvas) {
   const keys = new Set();
+  const pressed = new Set(); // keydown edges since last frame (ignores auto-repeat)
+  const released = new Set(); // keyup edges since last frame
   const mouse = { x: 0, y: 0, inside: false, clicked: false };
 
   window.addEventListener('keydown', (e) => {
     if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Space', 'Tab'].includes(e.code)) e.preventDefault();
     keys.add(e.code);
+    if (!e.repeat) pressed.add(e.code);
   });
-  window.addEventListener('keyup', (e) => keys.delete(e.code));
+  window.addEventListener('keyup', (e) => {
+    keys.delete(e.code);
+    released.add(e.code);
+  });
   window.addEventListener('blur', () => keys.clear());
 
   function toGameCoords(e) {
@@ -30,6 +36,9 @@ export function createInput(canvas) {
   return {
     keys, mouse,
     down: (code) => keys.has(code),
+    pressedOnce: (code) => pressed.has(code),
+    releasedOnce: (code) => released.has(code),
+    endFrame() { pressed.clear(); released.clear(); },
     consumeClick() { const c = mouse.clicked; mouse.clicked = false; return c; },
   };
 }
