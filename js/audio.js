@@ -110,34 +110,78 @@ export function createAudio() {
     osc.stop(t0 + 0.22);
   }
 
-  // Tiny chiptune loop: bass + lead over a I–V–vi–IV progression.
-  const bassline = [110, 110, 87.31, 98, 110, 110, 87.31, 98];
-  const lead = [440, 523.25, 659.25, 523.25, 440, 523.25, 659.25, 783.99];
+  // Longer, consonant chiptune loop in C major: 8 bars, I–V–vi–IV-style progression
+  // with a soft lead melody, walking bass and a quiet chord pad. 0 = rest.
+  const N = {
+    C3: 130.81, D3: 146.83, E3: 164.81, F3: 174.61, G3: 196.0, A3: 220.0, B3: 246.94,
+    C4: 261.63, D4: 293.66, E4: 329.63, F4: 349.23, G4: 392.0, A4: 440.0, B4: 493.88,
+    C5: 523.25, D5: 587.33, E5: 659.25, F5: 698.46, G5: 783.99, A5: 880.0, B5: 987.77,
+  };
+  // chord per bar (8 bars), bass roots, and a 64-step (8th-note) melody
+  const CHORDS = [
+    ['C4', 'E4', 'G4'], ['C4', 'E4', 'G4'],
+    ['B3', 'D4', 'G4'], ['B3', 'D4', 'G4'],
+    ['A3', 'C4', 'E4'], ['A3', 'C4', 'E4'],
+    ['F3', 'A3', 'C4'], ['G3', 'B3', 'D4'],
+  ];
+  const BASS = ['C3', 'C3', 'G3', 'G3', 'A3', 'A3', 'F3', 'G3'];
+  const MELODY = [
+    'E5', 0, 'G5', 0, 'A5', 'G5', 'E5', 'D5',
+    'E5', 0, 'D5', 0, 'C5', 0, 0, 0,
+    'D5', 0, 'E5', 0, 'D5', 'B4', 'D5', 0,
+    'G5', 0, 'E5', 0, 'D5', 0, 0, 0,
+    'A4', 0, 'C5', 0, 'E5', 0, 'D5', 'C5',
+    'A5', 0, 'G5', 0, 'E5', 0, 0, 0,
+    'A5', 0, 'G5', 0, 'F5', 'E5', 'D5', 0,
+    'E5', 0, 'D5', 0, 'C5', 0, 0, 0,
+  ];
 
   function startMusic() {
     if (musicOn || muted) return;
     musicOn = true;
     const c = ensure();
     let step = 0;
+    const STEP_MS = 150; // 8th note
     musicTimer = setInterval(() => {
       if (muted || !musicOn) return;
       const t0 = c.currentTime;
-      const b = c.createOscillator();
-      b.type = 'triangle';
-      b.frequency.setValueAtTime(bassline[step % 8], t0);
-      const bg = c.createGain();
-      env(bg, t0, 0.01, 0.12, 0.22);
-      b.connect(bg).connect(c.destination);
-      b.start(t0); b.stop(t0 + 0.26);
-      const l = c.createOscillator();
-      l.type = 'square';
-      l.frequency.setValueAtTime(lead[step % 8], t0);
-      const lg = c.createGain();
-      env(lg, t0, 0.01, 0.05, 0.2);
-      l.connect(lg).connect(c.destination);
-      l.start(t0); l.stop(t0 + 0.24);
+      const bar = Math.floor(step / 8) % 8;
+      const inBar = step % 8;
+      // quiet chord pad at the start of each bar
+      if (inBar === 0) {
+        for (const note of CHORDS[bar]) {
+          const o = c.createOscillator();
+          o.type = 'triangle';
+          o.frequency.setValueAtTime(N[note], t0);
+          const g = c.createGain();
+          env(g, t0, 0.03, 0.045, 1.1);
+          o.connect(g).connect(c.destination);
+          o.start(t0); o.stop(t0 + 1.2);
+        }
+      }
+      // walking bass on beats 1 and 3
+      if (inBar === 0 || inBar === 4) {
+        const b = c.createOscillator();
+        b.type = 'sine';
+        b.frequency.setValueAtTime(N[BASS[bar]], t0);
+        const bg = c.createGain();
+        env(bg, t0, 0.01, 0.14, 0.28);
+        b.connect(bg).connect(c.destination);
+        b.start(t0); b.stop(t0 + 0.3);
+      }
+      // lead melody (soft square, gentle decay)
+      const note = MELODY[step % MELODY.length];
+      if (note) {
+        const l = c.createOscillator();
+        l.type = 'square';
+        l.frequency.setValueAtTime(N[note], t0);
+        const lg = c.createGain();
+        env(lg, t0, 0.01, 0.035, 0.22);
+        l.connect(lg).connect(c.destination);
+        l.start(t0); l.stop(t0 + 0.26);
+      }
       step++;
-    }, 240);
+    }, STEP_MS);
   }
 
   function stopMusic() {

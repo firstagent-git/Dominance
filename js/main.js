@@ -1,5 +1,5 @@
 // Bootstrap: menus, HUD, main loop, CPU turns, event wiring.
-import { createGame, update, fire, selectWeapon, drainEvents, currentTank, PLAYER_COLORS } from './game.js';
+import { createGame, update, fire, selectWeapon, drainEvents, currentTank, forceSkip, PLAYER_COLORS, START_LIVES } from './game.js';
 import { WEAPONS, getWeapon } from './weapons.js';
 import { chooseShot } from './ai.js';
 import { createRenderer } from './render.js';
@@ -246,10 +246,14 @@ function frame(now) {
       if (turnTimeLeft <= 0) {
         turnTimeLeft = TURN_SECONDS;
         const t = currentTank(state);
-        if (t && !t.player.isCPU) { selectWeapon(state, 'skip'); tryFire(); }
+        if (t && !t.player.isCPU) forceSkip(state);
       }
     }
     update(state, dt);
+    if (state.terrainChanged) {
+      state.terrainChanged = false;
+      renderer.markTerrainDirty();
+    }
     handleEvents(drainEvents(state));
     refreshHud();
     renderer.draw(state, now / 1000, dt);

@@ -213,6 +213,44 @@ test('fallout destroys a tank that leaves the world', () => {
   assert.equal(t.alive, false);
 });
 
+test('only the shell has infinite ammo', () => {
+  const infinite = WEAPONS.filter((w) => w.ammo === Infinity).map((w) => w.id);
+  assert.deepEqual(infinite, ['shell']);
+  for (const w of WEAPONS) {
+    if (w.id !== 'shell') assert.ok(Number.isFinite(w.ammo) && w.ammo > 0, `${w.id} is limited`);
+  }
+});
+
+test('bigger weapons carve bigger craters on ground impact', () => {
+  const craterWidth = (radius) => {
+    const h = generateTerrain(7);
+    const cy = surfaceY(h, 480, WORLD_W) - 5;
+    const before = h.slice();
+    explode({ heights: h, width: WORLD_W, tanks: [] }, 480, cy, radius, 0);
+    let width = 0;
+    for (let x = 0; x < WORLD_W; x++) if (h[x] !== before[x]) width++;
+    return width;
+  };
+  const small = craterWidth(10);
+  const big = craterWidth(22);
+  assert.ok(big > small, `bunker-size crater (${big}) wider than pellet crater (${small})`);
+});
+
+test('a tank hit by an explosion always remains on the surface', () => {
+  const state = createGame({ playerConfigs: [{ name: 'A' }, { name: 'B' }], seed: 321 });
+  const victim = state.tanks[1];
+  victim.hp = 100000; // survive the hit
+  explode(state, victim.x, victim.y - TANK_HALF_H, 45, 100);
+  for (let i = 0; i < 60 * 10 && state.phase !== 'gameover'; i++) update(state, 1 / 60);
+  assert.ok(victim.alive);
+  assert.ok(victim.y <= surfaceY(state.heights, victim.x, state.width) + 0.001, 'never below ground');
+  assert.equal(victim.y, surfaceY(state.heights, victim.x, state.width), 'resting exactly on the surface');
+  // the whole footprint is padded to the tank's base
+  for (let x = Math.round(victim.x) - 13; x <= Math.round(victim.x) + 13; x++) {
+    assert.equal(state.heights[x], victim.y, `column ${x} padded to tank base`);
+  }
+});
+
 test('4-player turn rotation cycles through all alive players', () => {
   const state = createGame({
     playerConfigs: [{ name: 'A' }, { name: 'B' }, { name: 'C' }, { name: 'D' }],
