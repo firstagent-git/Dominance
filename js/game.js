@@ -1,5 +1,5 @@
 // Core game state machine. Pure module (no DOM) — unit-testable in Node.
-import { WORLD_W, WORLD_H, generateTerrain, findSpawn, isAreaFree, makeRng, surfaceY } from './terrain.js';
+import { WORLD_W, WORLD_H, generateTerrain, findSpawn, findSpawnApart, placeSpawns, isAreaFree, makeRng, surfaceY } from './terrain.js';
 import { stepProjectile, bounceProjectile, explode, settleTanks, checkFallout, TANK_HALF_H } from './physics.js';
 import { WEAPONS, getWeapon, fireWeapon, muzzlePosition } from './weapons.js';
 
@@ -20,8 +20,12 @@ export function createGame({ playerConfigs, seed = 1, width = WORLD_W, height = 
     alive: true,
     elims: 0,
   }));
-  const tanks = players.map((p) => {
-    const spot = findSpawn(heights, width, height, rng);
+  // Tanks are placed at least width/numPlayers apart: half a screen for 2 players,
+  // a third for 3, a quarter for 4.
+  const minSpawnDist = width / players.length;
+  const spots = placeSpawns(heights, width, height, rng, players.length, minSpawnDist);
+  const tanks = players.map((p, i) => {
+    const spot = spots[i];
     const ammo = {};
     for (const w of WEAPONS) ammo[w.id] = w.ammo;
     return {
@@ -247,14 +251,11 @@ function resolveKills(state) {
       p.lives--;
       state.events.push({ type: 'lifeLost', tank: t.index, player: p.index, lives: p.lives, x: t.x, y: t.y - 20 });
       if (p.lives > 0) {
-        // respawn at a fresh spot
-        let spot = null;
-        for (let tries = 0; tries < 100 && !spot; tries++) {
-          const x = 40 + state.rng() * (state.width - 80);
-          const y = surfaceY(state.heights, x, state.width);
-          if (y > 50 && isAreaFree(state.tanks, x, y, 24, 14, t.index)) spot = { x, y };
-        }
-        if (!spot) spot = findSpawn(state.heights, state.width, state.height, state.rng);
+        // respawn at a fresh spot, keeping the same minimum spacing as the initial placement
+        const others = state.tanks.filter((o) => o.alive && o.index !== t.index).map((o) => ({ x: o.x }));
+        const minDist = state.width / state.players.length;
+        const spot = findSpawnApart(state.heights, state.width, state.height, state.rng, others, minDist)
+          || findSpawn(state.heights, state.width, state.height, state.rng);
         t.x = spot.x;
         t.y = spot.y;
         t.hp = TANK_HP;

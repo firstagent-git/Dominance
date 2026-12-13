@@ -284,6 +284,24 @@ test('a tank hit by an explosion always remains on the surface', () => {
   }
 });
 
+test('tanks spawn at least width/N apart (1/2 screen for 2p, 1/3 for 3p, 1/4 for 4p)', () => {
+  for (const [n, frac] of [[2, 0.5], [3, 1 / 3], [4, 0.25]]) {
+    for (const seed of [1, 2, 3, 4, 5, 6, 7]) {
+      const state = createGame({
+        seed,
+        playerConfigs: Array.from({ length: n }, (_, i) => ({ name: `P${i}` })),
+      });
+      const minDist = state.width * frac;
+      for (let i = 0; i < n; i++) {
+        for (let j = i + 1; j < n; j++) {
+          const d = Math.abs(state.tanks[i].x - state.tanks[j].x);
+          assert.ok(d >= minDist - 1, `${n}p seed ${seed}: distance ${d} >= ${minDist.toFixed(1)}`);
+        }
+      }
+    }
+  }
+});
+
 test('4-player turn rotation cycles through all alive players', () => {
   const state = createGame({
     playerConfigs: [{ name: 'A' }, { name: 'B' }, { name: 'C' }, { name: 'D' }],
