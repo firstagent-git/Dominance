@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Tank Battle</title>
+  <link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+  <div id="app">
+    <canvas id="game" width="960" height="540"></canvas>
+
+    <!-- HUD overlay -->
+    <div id="hud" class="hidden">
+      <div id="hud-top">
+        <div id="hud-player"></div>
+        <div id="hud-wind"></div>
+        <div id="hud-timer"></div>
+      </div>
+      <div id="hud-bottom">
+        <div id="hud-lives"></div>
+        <div id="hud-aim"></div>
+        <div id="hud-weapon"></div>
+        <button id="btn-fire" class="px-btn">FIRE [Space]</button>
+        <button id="btn-mute" class="px-btn small">🔊</button>
+      </div>
+      <div id="weapon-bar"></div>
+    </div>
+
+    <!-- Main menu -->
+    <div id="menu" class="overlay">
+      <h1 class="title">TANK<span> </span>BATTLE</h1>
+      <p class="subtitle">modern pixel artillery · up to 4 players · 3 lives each</p>
+      <div class="menu-block">
+        <label>Players
+          <select id="sel-players">
+            <option value="2">2</option>
+            <option value="3">3</option>
+            <option value="4" selected>4</option>
+          </select>
+        </label>
+      </div>
+      <div id="player-slots"></div>
+      <button id="btn-start" class="px-btn big">START BATTLE</button>
+      <p class="hint">Controls: ←/→ angle · ↑/↓ power · Q/E or 1-9 weapon · Space fire · mouse aim+click · M mute</p>
+    </div>
+
+    <!-- Game over -->
+    <div id="gameover" class="overlay hidden">
+      <h1 id="go-title" class="title small">VICTORY</h1>
+      <p id="go-sub" class="subtitle"></p>
+      <button id="btn-again" class="px-btn big">PLAY AGAIN</button>
+      <button id="btn-menu" class="px-btn">MAIN MENU</button>
+    </div>
+  </div>
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>

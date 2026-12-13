@@ -1,1 +1,166 @@
-body { background: #10131f; }
+@font-face {
+  font-family: 'PxFont';
+  src: local('Courier New');
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+
+html, body {
+  height: 100%;
+  background: #10131f;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: 'Courier New', monospace;
+  color: #e8ecff;
+  overflow: hidden;
+}
+
+#app { position: relative; }
+
+#game {
+  width: min(96vw, calc(96vh * 16 / 9));
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+  background: #87ceeb;
+  border: 4px solid #2a2f4a;
+  box-shadow: 0 0 0 4px #0a0c14, 0 18px 60px rgba(0, 0, 0, 0.6);
+}
+
+.hidden { display: none !important; }
+
+/* ---------- overlays ---------- */
+.overlay {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  background: rgba(10, 12, 24, 0.88);
+  text-align: center;
+  padding: 20px;
+}
+
+.title {
+  font-size: 52px;
+  letter-spacing: 6px;
+  color: #ffd54a;
+  text-shadow: 4px 4px 0 #b3541e, 8px 8px 0 rgba(0, 0, 0, 0.45);
+  font-weight: bold;
+}
+.title.small { font-size: 38px; }
+
+.subtitle { color: #9fb0e8; letter-spacing: 2px; font-size: 14px; }
+
+.menu-block label { font-size: 16px; letter-spacing: 1px; }
+.menu-block select {
+  font-family: inherit;
+  font-size: 16px;
+  background: #1c2138;
+  color: #e8ecff;
+  border: 3px solid #3a4370;
+  padding: 4px 10px;
+  margin-left: 8px;
+}
+
+#player-slots { display: flex; flex-direction: column; gap: 8px; }
+.slot {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  background: #1c2138;
+  border: 3px solid #3a4370;
+  padding: 6px 12px;
+}
+.slot .swatch { width: 18px; height: 18px; border: 2px solid #0a0c14; }
+.slot input {
+  font-family: inherit;
+  background: #10131f;
+  border: 2px solid #3a4370;
+  color: #e8ecff;
+  padding: 3px 8px;
+  width: 140px;
+  font-size: 14px;
+}
+.slot button {
+  font-family: inherit;
+  cursor: pointer;
+  background: #2a3160;
+  color: #e8ecff;
+  border: 2px solid #4a548c;
+  padding: 3px 10px;
+  font-size: 12px;
+}
+.slot button:hover { background: #3a4180; }
+
+.px-btn {
+  font-family: inherit;
+  cursor: pointer;
+  font-size: 18px;
+  letter-spacing: 2px;
+  color: #10131f;
+  background: #ffd54a;
+  border: 0;
+  box-shadow: 0 5px 0 #b3541e, 0 8px 0 rgba(0, 0, 0, 0.4);
+  padding: 10px 26px;
+}
+.px-btn:hover { background: #ffe27a; }
+.px-btn:active { transform: translateY(4px); box-shadow: 0 1px 0 #b3541e; }
+.px-btn.big { font-size: 24px; padding: 14px 38px; }
+.px-btn.small { font-size: 14px; padding: 6px 10px; box-shadow: 0 3px 0 #b3541e; }
+
+.hint { font-size: 12px; color: #6f7db3; max-width: 640px; line-height: 1.6; }
+
+/* ---------- HUD ---------- */
+#hud { position: absolute; inset: 0; pointer-events: none; }
+#hud button { pointer-events: auto; }
+
+#hud-top {
+  position: absolute;
+  top: 8px; left: 10px; right: 10px;
+  display: flex;
+  justify-content: space-between;
+  font-size: 16px;
+  text-shadow: 2px 2px 0 rgba(0, 0, 0, 0.7);
+}
+#hud-player { font-weight: bold; letter-spacing: 1px; }
+#hud-wind, #hud-timer { color: #e8ecff; }
+
+#hud-bottom {
+  position: absolute;
+  left: 10px; right: 10px; bottom: 8px;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  font-size: 14px;
+  text-shadow: 2px 2px 0 rgba(0, 0, 0, 0.7);
+}
+#hud-lives { letter-spacing: 2px; font-size: 16px; }
+#hud-aim { min-width: 150px; }
+#hud-weapon { min-width: 170px; color: #ffd54a; }
+#btn-fire { margin-left: auto; }
+
+#weapon-bar {
+  position: absolute;
+  bottom: 46px; left: 10px;
+  display: flex;
+  gap: 4px;
+}
+.wbtn {
+  pointer-events: auto;
+  cursor: pointer;
+  font-family: inherit;
+  font-size: 11px;
+  width: 64px;
+  padding: 4px 2px 3px;
+  background: rgba(16, 19, 31, 0.85);
+  color: #cfd8ff;
+  border: 2px solid #3a4370;
+  text-align: center;
+}
+.wbtn .ammo { display: block; font-size: 10px; color: #8fa0d8; }
+.wbtn.active { background: #ffd54a; color: #10131f; border-color: #fff2c0; }
+.wbtn.active .ammo { color: #6b4a00; }
+.wbtn.empty { opacity: 0.45; }
