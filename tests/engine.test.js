@@ -1,0 +1,227 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { generateTerrain, carveCircle, surfaceY, isSolid, findSpawn, makeRng, WORLD_W, WORLD_H } from '../js/terrain.js';
+import { stepProjectile, explode, settleTanks, checkFallout, damageAt, TANK_HALF_H } from '../js/physics.js';
+import { createGame, fire, update, selectWeapon, advanceTurn, START_LIVES, TANK_HP } from '../js/game.js';
+import { WEAPONS, getWeapon, fireWeapon } from '../js/weapons.js';
+import { chooseShot } from '../js/ai.js';
+
+test('terrain generation is deterministic per seed', () => {
+  const a = generateTerrain(42);
+  const b = generateTerrain(42);
+  const c = generateTerrain(43);
+  assert.deepEqual(a, b);
+  assert.notDeepEqual(a, c);
+  for (const h of a) {
+    assert.ok(h >= 20 && h <= WORLD_H, `height ${h} in range`);
+  }
+});
+
+test('carveCircle removes terrain inside radius and leaves outside intact', () => {
+  const h = generateTerrain(7);
+  const before = surfaceY(h, 480, WORLD_W);
+  carveCircle(h, WORLD_W, 480, before - 5, 30);
+  assert.ok(surfaceY(h, 480, WORLD_W) > before, 'center carved deeper');
+  assert.equal(isSolid(h, WORLD_W, 480, surfaceY(h, 480, WORLD_W)), true);
+  const far = surfaceY(h, 100, WORLD_W);
+  assert.ok(Math.abs(far - h[100]) < 0.001 || far >= h[100], 'far column untouched or deeper only');
+});
+
+test('findSpawn returns a point on the surface', () => {
+  const h = generateTerrain(9);
+  const rng = makeRng(9);
+  const s = findSpawn(h, WORLD_W, WORLD_H, rng);
+  assert.ok(s.x >= 0 && s.x < WORLD_W);
+  assert.equal(s.y, h[Math.round(s.x)]);
+});
+
+test('projectile falls with gravity and hits terrain', () => {
+  const h = generateTerrain(3, WORLD_W, WORLD_H);
+  const p = { x: 480, y: 50, vx: 0, vy: 0, age: 0 };
+  let hit = false;
+  for (let i = 0; i < 600 && !hit; i++) {
+    const res = stepProjectile(p, h, WORLD_W, WORLD_H, 0, 1 / 60);
+    hit = res.hit;
+  }
+  assert.ok(hit, 'projectile eventually hits ground');
+  assert.ok(p.y >= h[Math.round(p.x)] - 1, 'rests at surface');
+});
+
+test('explosion damage falls off with distance', () => {
+  const state = createGame({ playerConfigs: [{ name: 'A' }, { name: 'B' }], seed: 5 });
+  const near = damageAt(0, 30, 40);
+  const far = damageAt(28, 30, 40);
+  const none = damageAt(31, 30, 40);
+  assert.ok(near > far && far > 0 && none === 0);
+});
+
+test('explosion kills a tank on top of it and carves terrain', () => {
+  const state = createGame({ playerConfigs: [{ name: 'A' }, { name: 'B' }], seed: 11 });
+  const victim = state.tanks[1];
+  const before = surfaceY(state.heights, Math.round(victim.x), state.width);
+  const events = explode(state, victim.x, victim.y - TANK_HALF_H, 40, 500);
+  assert.ok(events.some((e) => e.type === 'kill'));
+  assert.equal(victim.alive, false);
+  assert.ok(surfaceY(state.heights, Math.round(victim.x), state.width) > before, 'terrain carved');
+});
+
+test('game starts with 3 lives each and phase aim', () => {
+  const state = createGame({ playerConfigs: [{ name: 'A' }, { name: 'B' }, { name: 'C' }, { name: 'D' }], seed: 21 });
+  assert.equal(state.players.length, 4);
+  for (const p of state.players) assert.equal(p.lives, START_LIVES);
+  assert.equal(state.phase, 'aim');
+  assert.equal(state.tanks.length, 4);
+  for (const t of state.tanks) assert.equal(t.hp, TANK_HP);
+});
+
+test('firing shell switches to resolving and keeps infinite ammo', () => {
+  const state = createGame({ playerConfigs: [{ name: 'A' }, { name: 'B' }], seed: 31 });
+  const ammoBefore = state.tanks[0].ammo.shell;
+  const ok = fire(state, { angle: 60, power: 70 });
+  assert.ok(ok);
+  assert.equal(state.phase, 'resolving');
+  assert.equal(state.projectiles.length, 1);
+  assert.equal(state.tanks[0].ammo.shell, ammoBefore);
+});
+
+test('limited ammo is consumed and blocks firing at zero', () => {
+  const state = createGame({ playerConfigs: [{ name: 'A' }, { name: 'B' }], seed: 32 });
+  const t = state.tanks[0];
+  const resolveVolley = () => {
+    for (let i = 0; i < 60 * 10 && state.phase === 'resolving'; i++) update(state, 1 / 60);
+  };
+  const skipOther = () => {
+    if (state.current !== 0 && state.phase === 'aim') { selectWeapon(state, 'skip'); fire(state); }
+  };
+  selectWeapon(state, 'bunker');
+  assert.equal(t.ammo.bunker, 2);
+  fire(state);
+  assert.equal(t.ammo.bunker, 1);
+  resolveVolley();
+  skipOther(); // back to player A
+  selectWeapon(state, 'bunker');
+  fire(state);
+  assert.equal(t.ammo.bunker, 0);
+  resolveVolley();
+  skipOther();
+  assert.equal(selectWeapon(state, 'bunker'), false, 'cannot select bunker with 0 ammo');
+  assert.equal(t.ammo.bunker, 0);
+});
+
+test('a full volley resolves and the turn advances to the other player', () => {
+  const state = createGame({ playerConfigs: [{ name: 'A' }, { name: 'B' }], seed: 33 });
+  const first = state.current;
+  fire(state, { angle: 45, power: 50 });
+  for (let i = 0; i < 60 * 15 && state.phase === 'resolving'; i++) update(state, 1 / 60);
+  assert.equal(state.phase, 'aim');
+  assert.notEqual(state.current, first);
+  assert.equal(state.tanks[state.current].shield, false);
+});
+
+test('losing all 3 lives eliminates a player and the other wins', () => {
+  const state = createGame({ playerConfigs: [{ name: 'A' }, { name: 'B' }], seed: 44 });
+  const victim = state.tanks[1];
+  for (let life = 0; life < START_LIVES; life++) {
+    victim.alive = true;
+    victim.hp = 1;
+    victim.counted = false;
+    explode(state, victim.x, victim.y - TANK_HALF_H, 20, 500);
+    // drive the state machine so kills are resolved and turns advance
+    for (let i = 0; i < 60 * 15 && state.phase !== 'gameover'; i++) update(state, 1 / 60);
+  }
+  assert.equal(state.players[1].alive, false);
+  assert.equal(state.players[1].lives, 0);
+  assert.equal(state.phase, 'gameover');
+  assert.equal(state.winner, 0);
+});
+
+test('shield reduces incoming damage', () => {
+  const state = createGame({ playerConfigs: [{ name: 'A' }, { name: 'B' }], seed: 55 });
+  const t = state.tanks[1];
+  t.shield = true;
+  const hpBefore = t.hp;
+  explode(state, t.x, t.y - TANK_HALF_H, 30, 60);
+  const withShield = hpBefore - t.hp;
+  t.hp = TANK_HP;
+  t.shield = false;
+  explode(state, t.x, t.y - TANK_HALF_H, 30, 60);
+  const without = TANK_HP - t.hp;
+  assert.ok(withShield < without, `shielded ${withShield} < unshielded ${without}`);
+});
+
+test('teleport costs the turn and advances play', () => {
+  const state = createGame({ playerConfigs: [{ name: 'A' }, { name: 'B' }], seed: 66 });
+  const t = state.tanks[0];
+  selectWeapon(state, 'teleport');
+  fire(state);
+  assert.equal(state.phase, 'aim'); // teleport costs the turn, no projectiles
+  assert.notEqual(state.current, 0, 'turn advanced');
+});
+
+test('mine arms and detonates near an enemy', () => {
+  const state = createGame({ playerConfigs: [{ name: 'A' }, { name: 'B' }], seed: 77 });
+  const t1 = state.tanks[1];
+  selectWeapon(state, 'mine');
+  fire(state);
+  assert.equal(state.mines.length, 1);
+  const mine = state.mines[0];
+  // put the enemy next to the mine to trigger it
+  t1.x = mine.x + 5;
+  t1.y = mine.y;
+  // let the mine arm and detonate (hazards tick in every phase)
+  let exploded = false;
+  for (let i = 0; i < 60 * 5 && !exploded; i++) {
+    update(state, 1 / 60);
+    exploded = state.mines.length === 0;
+  }
+  assert.ok(exploded, 'mine detonated');
+  assert.ok(t1.hp < TANK_HP || !t1.alive, 'enemy damaged');
+});
+
+test('chooseShot returns a legal shot at the enemy', () => {
+  const state = createGame({ playerConfigs: [{ name: 'A', isCPU: true }, { name: 'B', isCPU: true }], seed: 88 });
+  const tank = state.tanks[0];
+  const shot = chooseShot(state, tank, 1);
+  assert.ok(shot.angle >= 5 && shot.angle <= 85);
+  assert.ok(shot.power >= 10 && shot.power <= 100);
+  assert.ok(WEAPONS.some((w) => w.id === shot.weaponId));
+});
+
+test('all weapons produce effects', () => {
+  const state = createGame({ playerConfigs: [{ name: 'A' }, { name: 'B' }], seed: 99 });
+  const tank = state.tanks[0];
+  for (const w of WEAPONS) {
+    const { effects } = fireWeapon(getWeapon(w.id), tank, 50, 60);
+    assert.ok(effects.length > 0, `${w.id} produces effects`);
+  }
+});
+
+test('settleTanks drops a floating tank to the ground', () => {
+  const state = createGame({ playerConfigs: [{ name: 'A' }, { name: 'B' }], seed: 123 });
+  const t = state.tanks[0];
+  t.y = 100; // floating in the air
+  settleTanks(state, 500);
+  assert.equal(t.y, surfaceY(state.heights, t.x, state.width));
+});
+
+test('fallout destroys a tank that leaves the world', () => {
+  const state = createGame({ playerConfigs: [{ name: 'A' }, { name: 'B' }], seed: 124 });
+  const t = state.tanks[0];
+  t.y = state.height + 100;
+  const events = checkFallout(state);
+  assert.ok(events.some((e) => e.type === 'kill' && e.fell));
+  assert.equal(t.alive, false);
+});
+
+test('4-player turn rotation cycles through all alive players', () => {
+  const state = createGame({
+    playerConfigs: [{ name: 'A' }, { name: 'B' }, { name: 'C' }, { name: 'D' }],
+    seed: 200,
+  });
+  const order = [];
+  for (let i = 0; i < 4; i++) {
+    order.push(state.current);
+    advanceTurn(state);
+  }
+  assert.deepEqual(order, [0, 1, 2, 3]);
+});
