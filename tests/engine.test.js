@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { generateTerrain, carveCircle, surfaceY, isSolid, findSpawn, makeRng, WORLD_W, WORLD_H } from '../js/terrain.js';
 import { stepProjectile, explode, settleTanks, checkFallout, damageAt, TANK_HALF_H } from '../js/physics.js';
-import { createGame, fire, update, selectWeapon, advanceTurn, forceSkip, chargePower, drainEvents, START_LIVES, TANK_HP } from '../js/game.js';
+import { createGame, fire, update, selectWeapon, advanceTurn, forceSkip, chargePower, flipFacing, drainEvents, START_LIVES, TANK_HP } from '../js/game.js';
 import { WEAPONS, getWeapon, fireWeapon } from '../js/weapons.js';
 import { chooseShot } from '../js/ai.js';
 
@@ -244,6 +244,19 @@ test('forceSkip ends the turn without consuming weapon ammo', () => {
   assert.equal(state.phase, 'aim');
   assert.equal(state.current, 1);
   assert.deepEqual(t.ammo, ammoBefore);
+});
+
+test('flipFacing switches the barrel to the other side and back', () => {
+  const state = createGame({ playerConfigs: [{ name: 'A' }, { name: 'B' }], seed: 501 });
+  const t = state.tanks[0];
+  const f0 = t.facing;
+  assert.equal(flipFacing(state), true);
+  assert.equal(t.facing, -f0);
+  assert.equal(flipFacing(state), true);
+  assert.equal(t.facing, f0);
+  // not allowed while resolving
+  fire(state, { angle: 45, power: 50 });
+  assert.equal(flipFacing(state), false);
 });
 
 test('only the shell has infinite ammo', () => {
