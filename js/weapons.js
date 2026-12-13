@@ -7,16 +7,16 @@
 //   { kind: 'shield', tank }            — defensive buff until the owner's next turn
 
 export const WEAPONS = [
-  { id: 'shell',   name: 'Shell',        ammo: Infinity, power: 1.0, desc: 'Standard explosive shell' },
+  { id: 'shell',   name: 'Shell',        ammo: Infinity, power: 1.0, desc: 'Standard explosive shell (unlimited)' },
   { id: 'grenade', name: 'Grenade',      ammo: 5,  power: 0.85, desc: 'Bounces before exploding' },
   { id: 'shotgun', name: 'Shotgun',      ammo: 4,  power: 0.9,  desc: 'Three close-range pellets' },
   { id: 'missile', name: 'Missile',      ammo: 3,  power: 0.7,  desc: 'Accelerates in flight' },
-  { id: 'bunker',  name: 'Bunker Buster', ammo: 2, power: 0.8,  desc: 'Drills into the ground' },
+  { id: 'bunker',  name: 'Bunker Buster', ammo: 2, power: 0.8,  desc: 'Drills into the ground, huge crater' },
   { id: 'mine',    name: 'Mine',         ammo: 3,  power: 0,    desc: 'Proximity mine, arms after a turn' },
   { id: 'napalm',  name: 'Napalm',       ammo: 2,  power: 0.75, desc: 'Scatters burning fire' },
   { id: 'teleport', name: 'Teleport',     ammo: 2,  power: 0,    desc: 'Beam to a random safe spot' },
   { id: 'shield',  name: 'Shield',       ammo: 3,  power: 0,    desc: 'Blocks most damage until your next turn' },
-  { id: 'skip',    name: 'Skip Turn',    ammo: Infinity, power: 0, desc: 'Pass' },
+  { id: 'skip',    name: 'Skip Turn',    ammo: 5,  power: 0,    desc: 'Pass' },
 ];
 
 export function getWeapon(id) {

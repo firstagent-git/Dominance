@@ -43,10 +43,11 @@ export function bounceProjectile(p, heights, width, restitution = 0.45) {
   return Math.abs(p.vy) > 12 || Math.abs(p.vx) > 12;
 }
 
-// Explosion: carve terrain, damage tanks with linear falloff. Returns list of damage events.
+// Explosion: carve a crater (bigger than the damage radius, scaled by weapon size)
+// and damage tanks with linear falloff. Returns list of damage events.
 export function explode(state, cx, cy, radius, maxDamage, { carve = true } = {}) {
   const events = [];
-  if (carve) carveCircle(state.heights, state.width, cx, cy, radius);
+  if (carve) carveCircle(state.heights, state.width, cx, cy, radius * 1.35);
   for (const t of state.tanks) {
     if (!t.alive) continue;
     const d = Math.hypot(t.x - cx, t.y - TANK_HALF_H - cy);
@@ -65,19 +66,32 @@ export function explode(state, cx, cy, radius, maxDamage, { carve = true } = {})
   return events;
 }
 
-// Let tanks fall/settle onto the (possibly carved) terrain. Returns true if any tank moved.
+// Let tanks fall/settle onto the (possibly carved) terrain. A tank always rests ON
+// the surface: it is placed on the highest ground point under its footprint and a
+// small pad is raised beneath it, so it can never end up below ground.
+// Returns true if any tank moved (or terrain was adjusted).
 export function settleTanks(state, maxFall = 400) {
   let moved = false;
   for (const t of state.tanks) {
     if (!t.alive) continue;
-    const ground = surfaceY(state.heights, t.x, state.width);
-    const restY = ground; // t.y is the tank's base (feet)
+    const x0 = clampX(t.x - TANK_HALF_W, state.width);
+    const x1 = clampX(t.x + TANK_HALF_W, state.width);
+    let restY = -Infinity;
+    for (let x = x0; x <= x1; x++) restY = Math.max(restY, state.heights[x]);
     if (t.y < restY - 0.5) {
       t.y = Math.min(restY, t.y + maxFall);
       moved = true;
-    } else if (t.y > restY + 0.5) {
-      t.y = restY;
+    } else if (t.y > restY) {
+      t.y = restY; // snap up — never below the surface
       moved = true;
+    }
+    // raise a flat pad under the tank so the whole footprint is at the tank's base
+    for (let x = x0; x <= x1; x++) {
+      if (state.heights[x] < t.y) {
+        state.heights[x] = t.y;
+        state.terrainChanged = true;
+        moved = true;
+      }
     }
     // keep inside world horizontally
     t.x = Math.max(TANK_HALF_W, Math.min(state.width - TANK_HALF_W, t.x));
