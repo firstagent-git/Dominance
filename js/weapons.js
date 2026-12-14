@@ -18,7 +18,7 @@ export const WEAPONS = [
   { id: 'bunker',  name: 'Bunker Buster', ammo: 2, power: 0.8,  desc: 'Drills into the ground, huge crater' },
   { id: 'mine',    name: 'Mine',         ammo: 3,  power: 0,    desc: 'Proximity mine, arms after a turn' },
   { id: 'napalm',  name: 'Napalm',       ammo: 2,  power: 0.75, desc: 'Scatters burning fire' },
-  { id: 'teleport', name: 'Teleport',    ammo: 2,  power: 0,    desc: 'Beam to a random safe spot' },
+  { id: 'teleport', name: 'Teleport',    ammo: 6,  power: 0,    desc: 'Beam to a random safe spot' },
   { id: 'shield',  name: 'Shield',       ammo: 3,  power: 0,    desc: 'Blocks most damage until your next turn' },
   { id: 'skip',    name: 'Skip Turn',    ammo: 5,  power: 0,    desc: 'Pass' },
 ];

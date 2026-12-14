@@ -144,6 +144,13 @@ export function settleTanks(state, maxFall = 400) {
     }
     // keep inside world horizontally
     t.x = Math.max(TANK_HALF_W, Math.min(state.width - TANK_HALF_W, t.x));
+    // keep tanks in the playable band: when craters dig them into the steep bottom
+    // corners (where no shot can leave the pocket), slide them along the surface
+    // back toward the planet top instead of letting them get trapped down there
+    if (t.y > state.height - 60 && Math.abs(t.x - g.cx) > 1) {
+      t.x -= Math.sign(t.x - g.cx) * Math.min(6, Math.abs(t.x - g.cx) - 1);
+      moved = true;
+    }
   }
   return moved;
 }

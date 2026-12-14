@@ -97,16 +97,12 @@ export function isSolid(heights, width, x, y) {
   return y >= heights[Math.round(x)];
 }
 
-// Craters never dig deeper than MAX_DIG below the base sphere, so explosions can
-// hollow out the surface but can never excavate a bottomless pit (bottom-corner
-// pits would trap tanks where no shot can leave the pocket).
-const MAX_DIG = 110;
-
 // Dig a crater: remove terrain inside a circle of radius r around (ix, iy). The dig
 // follows the planet's center gravity exactly: each affected column's surface is
 // moved ALONG ITS OWN RADIAL LINE toward the sphere center (angle from the center
 // stays constant, radius shrinks), so craters stay circular on the curved surface
-// even near the edges. Returns true if anything changed.
+// even near the edges. Craters can dig arbitrarily deep — there is no artificial
+// inner floor. Returns true if anything changed.
 export function carveCircle(heights, width, ix, iy, r, height = WORLD_H) {
   const g = planetGeometry(width, height);
   // crater center in column space: use the impact column's base-sphere angle, and
@@ -123,7 +119,7 @@ export function carveCircle(heights, width, ix, iy, r, height = WORLD_H) {
     if (arc >= r) continue;
     const depth = Math.sqrt(r * r - arc * arc);
     // new surface point on the same radial line, `depth` closer to the center
-    const rNew = Math.max(impactR - depth, g.R - MAX_DIG);
+    const rNew = impactR - depth;
     const ny = g.cy - rNew * Math.cos(phi);
     if (ny > heights[x]) {
       heights[x] = Math.min(ny, heights[x] + r * 2 + 40);
