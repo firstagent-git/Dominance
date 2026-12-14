@@ -138,10 +138,9 @@ export function createRenderer(canvas) {
     const tank = state.tanks[state.current];
     if (!tank || !tank.alive || state.phase !== 'aim') return;
     const a = (state.aim.angle * Math.PI) / 180;
-    const dir = tank.facing;
     const m = muzzlePosition(tank, state.aim.angle);
     const len = 30;
-    const ex = m.x + Math.cos(a) * len * dir;
+    const ex = m.x + Math.cos(a) * len;
     const ey = m.y - Math.sin(a) * len;
     ctx.strokeStyle = 'rgba(255,255,255,0.9)';
     ctx.lineWidth = 2;
