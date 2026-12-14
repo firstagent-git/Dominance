@@ -1,5 +1,6 @@
-// Procedural pixel-art sprites, generated at runtime on offscreen canvases.
-// No binary assets — everything fits the modern pixel style.
+// Sprites. Moveable sprites (tanks, projectiles, fire, mines) are PNG files in
+// assets/sprites/ (generate them with `node tools/gen-sprites.mjs`).
+// Background/UI art (ground, clouds, icons) is still drawn procedurally.
 
 function makeCanvas(w, h) {
   const c = document.createElement('canvas');
@@ -8,48 +9,48 @@ function makeCanvas(w, h) {
   return c;
 }
 
-function shade(hex, f) {
-  const n = parseInt(hex.slice(1), 16);
-  const r = Math.min(255, Math.max(0, Math.round(((n >> 16) & 255) * f)));
-  const g = Math.min(255, Math.max(0, Math.round(((n >> 8) & 255) * f)));
-  const b = Math.min(255, Math.max(0, Math.round((n & 255) * f)));
-  return `rgb(${r},${g},${b})`;
+function loadImage(name) {
+  const img = new Image();
+  img.src = new URL(`../assets/sprites/${name}.png`, import.meta.url).href;
+  return img;
 }
 
-// Tank sprite, facing right. 26x18 px. `base` is the player color.
+export function isReady(img) {
+  return !!img && img.complete && img.naturalWidth > 0;
+}
+
+export const SPRITES = {
+  tankBody: loadImage('tank_body'),
+  shell: loadImage('proj_shell'),
+  napalm: loadImage('proj_napalm'),
+  missile: loadImage('proj_missile'),
+  fire: [loadImage('fire_0'), loadImage('fire_1'), loadImage('fire_2')],
+  mine: loadImage('mine'),
+  mineArmed: loadImage('mine_armed'),
+  mineArmedBlink: loadImage('mine_armed_blink'),
+};
+
+// Grey levels in tank_body.png -> shade factor applied to the player colour.
+const SHADE_BY_GREY = { 70: 0.55, 128: 1, 173: 1.35 };
+
+// Tank sprite, facing right, 26x18, tinted with the player colour `base`.
+// Returns null until the PNG has loaded.
 export function makeTankSprite(base) {
-  const c = makeCanvas(26, 18);
+  const { tankBody } = SPRITES;
+  if (!isReady(tankBody)) return null;
+  const w = tankBody.naturalWidth, h = tankBody.naturalHeight;
+  const c = makeCanvas(w, h);
   const g = c.getContext('2d');
-  const dark = shade(base, 0.55);
-  const light = shade(base, 1.35);
-  const steel = '#3a3f4a';
-  const steelDark = '#22252e';
-  // barrel
-  g.fillStyle = steelDark;
-  g.fillRect(14, 3, 11, 3);
-  g.fillStyle = steel;
-  g.fillRect(14, 3, 11, 1);
-  // turret
-  g.fillStyle = dark;
-  g.fillRect(9, 5, 8, 4);
-  g.fillStyle = base;
-  g.fillRect(10, 5, 6, 3);
-  g.fillStyle = light;
-  g.fillRect(10, 5, 6, 1);
-  // hull
-  g.fillStyle = dark;
-  g.fillRect(4, 9, 18, 4);
-  g.fillStyle = base;
-  g.fillRect(5, 9, 16, 3);
-  g.fillStyle = light;
-  g.fillRect(5, 9, 16, 1);
-  // track
-  g.fillStyle = steelDark;
-  g.fillRect(2, 13, 22, 5);
-  g.fillStyle = steel;
-  for (let x = 3; x < 24; x += 4) g.fillRect(x, 14, 2, 3);
-  g.fillStyle = '#14161c';
-  g.fillRect(2, 17, 22, 1);
+  g.drawImage(tankBody, 0, 0);
+  const data = g.getImageData(0, 0, w, h);
+  const n = parseInt(base.slice(1), 16);
+  const rgb = [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+  for (let i = 0; i < data.data.length; i += 4) {
+    if (data.data[i + 3] === 0) continue;
+    const f = SHADE_BY_GREY[data.data[i]] ?? data.data[i] / 128;
+    for (let k = 0; k < 3; k++) data.data[i + k] = Math.min(255, Math.max(0, Math.round(rgb[k] * f)));
+  }
+  g.putImageData(data, 0, 0);
   return c;
 }
 
