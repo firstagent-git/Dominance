@@ -259,19 +259,27 @@ test('all weapons produce effects', () => {
   }
 });
 
-test('settleTanks drops a floating tank radially onto the curved surface', () => {
+test('settleTanks drops a floating tank onto the surface (never buried, never floating)', () => {
   const state = createGame({ playerConfigs: [{ name: 'A' }, { name: 'B' }], seed: 123 });
   const t = state.tanks[0];
-  const g = state.planet;
   t.y = 100; // floating in the air
   settleTanks(state, 500);
-  const d = Math.hypot(t.x - g.cx, t.y - g.cy);
-  // surface distance from the center along the tank's own radial line
-  const phi = Math.atan2(t.x - g.cx, g.cy - t.y);
-  const xs = Math.max(0, Math.min(state.width - 1, Math.round(g.cx + g.R * Math.sin(phi))));
-  const surfD = Math.hypot(xs - g.cx, state.heights[xs] - g.cy);
-  assert.ok(Math.abs(d - surfD) < 1, `tank rests on the surface (d=${d.toFixed(2)}, surface=${surfD.toFixed(2)})`);
-  assert.ok(d >= surfD - 1, 'tank is not inside the planet');
+  assert.equal(t.y, surfaceY(state.heights, t.x, state.width), 'resting exactly on the surface line');
+  assert.ok(!isSolid(state.heights, state.width, t.x, t.y - 1), 'one pixel above the base is free space');
+});
+
+test('a tank whose ground is completely dug away falls through the planet and loses a life', () => {
+  const state = createGame({ playerConfigs: [{ name: 'A' }, { name: 'B' }], seed: 77 });
+  const t = state.tanks[0];
+  // obliterate all ground under (and around) the tank
+  carveCircle(state.heights, state.width, t.x, t.y, 800, state.height);
+  let fell = false;
+  for (let i = 0; i < 60 * 10 && !fell; i++) {
+    update(state, 1 / 60);
+    for (const e of drainEvents(state)) if (e.type === 'kill' && e.fell && e.tank === t) fell = true;
+  }
+  assert.ok(fell, 'tank fell out of the world when no ground was left');
+  assert.equal(state.players[0].lives, START_LIVES - 1, 'lost exactly one life');
 });
 
 test('fallout destroys a tank that leaves the world', () => {
@@ -373,18 +381,16 @@ test('bigger weapons carve bigger craters on ground impact', () => {
 test('a tank hit by an explosion always remains on the curved surface', () => {
   const state = createGame({ playerConfigs: [{ name: 'A' }, { name: 'B' }], seed: 321 });
   const victim = state.tanks[1];
-  const g = state.planet;
   victim.hp = 100000; // survive the hit
   explode(state, victim.x, victim.y - TANK_HALF_H, 45, 100);
   for (let i = 0; i < 60 * 10 && state.phase !== 'gameover'; i++) update(state, 1 / 60);
   assert.ok(victim.alive);
-  const d = Math.hypot(victim.x - g.cx, victim.y - g.cy);
-  // surface distance from the center along the tank's own radial line
-  const phi = Math.atan2(victim.x - g.cx, g.cy - victim.y);
-  const xs = Math.max(0, Math.min(state.width - 1, Math.round(g.cx + g.R * Math.sin(phi))));
-  const surfD = Math.hypot(xs - g.cx, state.heights[xs] - g.cy);
-  assert.ok(d >= surfD - 1, `tank never inside the planet (d=${d.toFixed(2)} >= surface=${surfD.toFixed(2)})`);
-  assert.ok(d <= surfD + 2, `tank resting on the surface (d=${d.toFixed(2)} <= surface+2=${(surfD + 2).toFixed(2)})`);
+  assert.ok(victim.y <= surfaceY(state.heights, victim.x, state.width) + 0.001, 'never below ground');
+  assert.equal(victim.y, surfaceY(state.heights, victim.x, state.width), 'resting exactly on the surface');
+  // the whole footprint is padded to the tank's base
+  for (let x = Math.round(victim.x) - 13; x <= Math.round(victim.x) + 13; x++) {
+    assert.equal(state.heights[x], victim.y, `column ${x} padded to tank base`);
+  }
 });
 
 test('tanks spawn at least width/N apart (1/2 screen for 2p, 1/3 for 3p, 1/4 for 4p)', () => {

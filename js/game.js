@@ -136,17 +136,23 @@ export function fire(state, { angle, power } = {}) {
 }
 
 export function teleportTank(state, tank) {
-  for (let tries = 0; tries < 100; tries++) {
+  // sample several candidates and beam to the highest one: high ground has the
+  // best sightlines on a curved planet, low spots near the bottom corners trap
+  let best = null;
+  for (let tries = 0; tries < 40; tries++) {
     const x = 40 + state.rng() * (state.width - 80);
     const y = surfaceY(state.heights, x, state.width);
     // keep away from the steep bottom corners where shots are impossible
     if (y > 50 && y < state.height - 60 && isAreaFree(state.tanks, x, y, 20, 12, tank.index)) {
-      state.events.push({ type: 'teleportOut', x: tank.x, y: tank.y - 14 });
-      tank.x = x;
-      tank.y = y;
-      state.events.push({ type: 'teleportIn', x: tank.x, y: tank.y - 14 });
-      return true;
+      if (!best || y < best.y) best = { x, y };
     }
+  }
+  if (best) {
+    state.events.push({ type: 'teleportOut', x: tank.x, y: tank.y - 14 });
+    tank.x = best.x;
+    tank.y = best.y;
+    state.events.push({ type: 'teleportIn', x: tank.x, y: tank.y - 14 });
+    return true;
   }
   return false;
 }
