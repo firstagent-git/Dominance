@@ -25,24 +25,28 @@ export function getWeapon(id) {
 
 const MAX_SPEED = 620; // px/s at power 100
 
+// Aim angle is 0..180 degrees: 0 = horizontal right, 90 = straight up,
+// 180 = horizontal left. No separate facing flag needed for ballistics.
 export function muzzlePosition(tank, angleDeg) {
   const a = (angleDeg * Math.PI) / 180;
-  const dir = tank.facing; // -1 left, +1 right
-  // barrel extends along aim direction (mirrored by facing)
-  const mx = tank.x + Math.cos(a) * 20 * dir;
+  const mx = tank.x + Math.cos(a) * 20;
   const my = (tank.y - 10) - Math.sin(a) * 20;
   return { x: mx, y: my };
 }
 
-// Fire a weapon from a tank. angleDeg: 0 = horizontal (toward facing), 90 = straight up.
+// facing is derived from the aim angle (used for sprite mirroring)
+export function facingForAngle(angleDeg) {
+  return angleDeg <= 90 ? 1 : -1;
+}
+
+// Fire a weapon from a tank. angleDeg: 0 = right, 90 = straight up, 180 = left.
 // Returns { effects, events } — events are immediate (sound/visual) markers.
 export function fireWeapon(weapon, tank, angleDeg, power) {
   const effects = [];
   const events = [{ type: 'shot', weapon: weapon.id, x: tank.x, y: tank.y - 12 }];
   const a = (angleDeg * Math.PI) / 180;
   const speed = (power / 100) * MAX_SPEED * weapon.power;
-  const dir = tank.facing;
-  const vx = Math.cos(a) * speed * dir;
+  const vx = Math.cos(a) * speed;
   const vy = -Math.sin(a) * speed;
   const from = muzzlePosition(tank, angleDeg);
 
@@ -75,7 +79,7 @@ export function fireWeapon(weapon, tank, angleDeg, power) {
           kind: 'projectile',
           p: {
             x: from.x, y: from.y,
-            vx: Math.cos(a + i * 0.06) * sp * dir,
+            vx: Math.cos(a + i * 0.06) * sp,
             vy: -Math.sin(a + i * 0.06) * sp,
             age: 0, weapon: 'shotgun', radius: 10, maxDamage: 16, type: 'shell', bounces: 0,
           },
@@ -90,7 +94,7 @@ export function fireWeapon(weapon, tank, angleDeg, power) {
       effects.push(baseProjectile({ type: 'bunker', drill: 46, radius: 22, maxDamage: 55 }));
       break;
     case 'mine':
-      effects.push({ kind: 'mine', x: tank.x + tank.facing * 16, y: tank.y - 2, owner: tank.index, armed: false });
+      effects.push({ kind: 'mine', x: tank.x + Math.cos((angleDeg * Math.PI) / 180) * 16, y: tank.y - 2, owner: tank.index, armed: false });
       break;
     case 'napalm':
       effects.push(baseProjectile({ type: 'napalm', napalm: 5, radius: 14, maxDamage: 10 }));

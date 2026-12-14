@@ -29,9 +29,6 @@ export function chooseShot(state, tank, difficulty = 1) {
   for (const e of enemies) {
     if (Math.abs(e.x - tank.x) < Math.abs(target.x - tank.x)) target = e;
   }
-  const dir = target.x >= tank.x ? 1 : -1;
-  tank.facing = dir;
-
   // pick a weapon: mostly shells, sometimes toys when rich in ammo
   const usable = ['shell'];
   if (tank.ammo.grenade > 0 && Math.abs(target.x - tank.x) < 260) usable.push('grenade', 'grenade');
@@ -40,14 +37,15 @@ export function chooseShot(state, tank, difficulty = 1) {
   const weaponId = usable[Math.floor(state.rng() * usable.length)];
   const weapon = getWeapon(weaponId);
 
+  // aim angle spans 0..180 so the AI can shoot to either side
   let best = null;
   for (let power = 35; power <= 100; power += 8) {
-    for (let angle = 20; angle <= 80; angle += 5) {
+    for (let angle = 15; angle <= 165; angle += 5) {
       const a = (angle * Math.PI) / 180;
       const speed = (power / 100) * MAX_SPEED * weapon.power;
-      const vx = Math.cos(a) * speed * dir;
+      const vx = Math.cos(a) * speed;
       const vy = -Math.sin(a) * speed;
-      const mx = tank.x + Math.cos(a) * 20 * dir;
+      const mx = tank.x + Math.cos(a) * 20;
       const my = tank.y - 10 - Math.sin(a) * 20;
       const score = simulate(state, mx, my, vx, vy, target, state.wind);
       if (!best || score < best.score) best = { score, angle, power };
@@ -55,9 +53,11 @@ export function chooseShot(state, tank, difficulty = 1) {
   }
   // add noise; harder CPUs get less noise
   const err = (state.rng() * 2 - 1) * (10 - difficulty * 8);
+  const angle = Math.max(5, Math.min(175, best.angle + err));
+  tank.facing = angle <= 90 ? 1 : -1;
   return {
     weaponId,
-    angle: Math.max(5, Math.min(85, best.angle + err)),
+    angle,
     power: Math.max(10, Math.min(100, best.power + err * 0.6)),
   };
 }
