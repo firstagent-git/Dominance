@@ -1,15 +1,26 @@
-// Pure physics & damage model. No DOM — unit-testable in Node.
-import { surfaceY, isSolid, carveCircle, clampX } from './terrain.js';
+// Pure physics & damage model for a planet world. No DOM — unit-testable in Node.
+// Gravity always points toward the center of the planet sphere, so projectiles
+// follow curved ballistic arcs around the planet, not straight-down parabolas.
+import { surfaceY, isSolid, carveCircle, clampX, planetGeometry } from './terrain.js';
 
-export const GRAVITY = 340; // px/s^2
+export const GRAVITY = 340; // px/s^2 at the surface, directed at the planet center
 export const TANK_HALF_W = 13;
 export const TANK_HALF_H = 9;
 
-// Step a projectile by dt. Returns {hit, x, y} — hit=true when it touched solid terrain
-// or left the world. Mutates p.x/p.y/p.vx/p.vy.
+// Projectiles that get farther than R * ESCAPE_FACTOR from the planet center (or
+// far above the world) are lost in space and count as out of bounds. A projectile
+// that is moving outward and already beyond ESCAPE_ORBIT is on an escape trajectory,
+// and MAX_AGE caps any remaining (near-)orbital loops so a turn can never stall.
+const ESCAPE_FACTOR = 3;
+const ESCAPE_ORBIT = 1.5;
+const MAX_AGE = 10; // seconds of flight before the shell fizzles out
+
+// Step a projectile by dt. Gravity accelerates it toward the planet center.
+// Returns {hit, x, y} — hit=true when it touched solid terrain or left the world.
+// Mutates p.x/p.y/p.vx/p.vy.
 export function stepProjectile(p, heights, width, height, wind, dt) {
-  p.vy += GRAVITY * dt;
-  p.vx += wind * dt * 6; // wind acceleration, scaled down
+  const g = planetGeometry(width, height);
+  p.vx += wind * dt * 6; // wind acceleration, scaled down (screen-horizontal)
   if (p.accel) {
     const len = Math.hypot(p.vx, p.vy) || 1;
     p.vx += (p.vx / len) * p.accel * dt;
@@ -19,10 +30,18 @@ export function stepProjectile(p, heights, width, height, wind, dt) {
   const steps = Math.max(1, Math.ceil((Math.hypot(p.vx, p.vy) * dt) / 4));
   const sdt = dt / steps;
   for (let i = 0; i < steps; i++) {
+    // radial gravity: toward the sphere center, magnitude ~GRAVITY at the surface
+    const dx = g.cx - p.x;
+    const dy = g.cy - p.y;
+    const dist = Math.hypot(dx, dy) || 1;
+    p.vx += (GRAVITY * dx / dist) * sdt;
+    p.vy += (GRAVITY * dy / dist) * sdt;
     p.x += p.vx * sdt;
     p.y += p.vy * sdt;
     p.age += sdt;
-    if (p.x < 0 || p.x >= width || p.y >= height + 60) {
+    // escaping into space: moving outward and already far above the surface
+    const radialV = (p.vx * -dx + p.vy * -dy) / dist; // outward component
+    if (p.x < 0 || p.x >= width || p.y >= height + 60 || p.y < -2 * height || dist > g.R * ESCAPE_FACTOR || (radialV > 0 && dist > g.R * ESCAPE_ORBIT) || p.age > MAX_AGE) {
       return { hit: true, x: p.x, y: p.y, out: true };
     }
     if (isSolid(heights, width, p.x, p.y)) {
@@ -32,22 +51,44 @@ export function stepProjectile(p, heights, width, height, wind, dt) {
   return { hit: false, x: p.x, y: p.y };
 }
 
-// Bounce a projectile off the terrain surface (for grenades). Returns true if still alive.
-export function bounceProjectile(p, heights, width, restitution = 0.45) {
-  const ny = surfaceY(heights, p.x, width);
-  if (p.y < ny) return true;
-  p.y = ny - 1;
-  p.vy = -Math.abs(p.vy) * restitution;
-  p.vx = p.vx * 0.7;
-  if (Math.abs(p.vy) < 30) p.vy = -60; // keep it lively
-  return Math.abs(p.vy) > 12 || Math.abs(p.vx) > 12;
+// Bounce a projectile off the planet surface (for grenades): reflect the velocity
+// about the radial surface normal. Returns true if still alive.
+export function bounceProjectile(p, heights, width, height = 540, restitution = 0.45) {
+  const g = planetGeometry(width, height);
+  const sx = clampX(p.x, width);
+  const sy = heights[sx];
+  if (p.y < sy) return true; // still above the surface
+  // push the projectile back out along the radial direction
+  const nx = p.x - g.cx;
+  const ny = p.y - g.cy;
+  const nd = Math.hypot(nx, ny) || 1;
+  const ux = nx / nd;
+  const uy = ny / nd;
+  const surfD = Math.hypot(sx - g.cx, sy - g.cy);
+  if (nd < surfD) {
+    p.x = g.cx + ux * (surfD + 1);
+    p.y = g.cy + uy * (surfD + 1);
+  }
+  // reflect the inward velocity component about the surface normal
+  const vn = p.vx * ux + p.vy * uy;
+  if (vn < 0) {
+    p.vx -= (1 + restitution) * vn * ux;
+    p.vy -= (1 + restitution) * vn * uy;
+  }
+  p.vx *= 0.7;
+  p.vy *= 0.7;
+  if (Math.abs(vn) < 30) {
+    p.vx += ux * 60; // keep it lively
+    p.vy += uy * 60;
+  }
+  return Math.hypot(p.vx, p.vy) > 12;
 }
 
 // Explosion: carve a crater (bigger than the damage radius, scaled by weapon size)
 // and damage tanks with linear falloff. Returns list of damage events.
 export function explode(state, cx, cy, radius, maxDamage, { carve = true } = {}) {
   const events = [];
-  if (carve) carveCircle(state.heights, state.width, cx, cy, radius * 1.35);
+  if (carve) carveCircle(state.heights, state.width, cx, cy, radius * 1.35, state.height);
   for (const t of state.tanks) {
     if (!t.alive) continue;
     const d = Math.hypot(t.x - cx, t.y - TANK_HALF_H - cy);
@@ -67,32 +108,37 @@ export function explode(state, cx, cy, radius, maxDamage, { carve = true } = {})
   return events;
 }
 
-// Let tanks fall/settle onto the (possibly carved) terrain. A tank always rests ON
-// the surface: it is placed on the highest ground point under its footprint and a
-// small pad is raised beneath it, so it can never end up below ground.
-// Returns true if any tank moved (or terrain was adjusted).
+// Let tanks fall/settle onto the (possibly carved) curved surface. A tank always
+// rests ON the surface: it is moved radially (along the line through the planet
+// center) until its base touches the ground, so it can never end up inside the
+// planet or floating in the air. Returns true if any tank moved.
 export function settleTanks(state, maxFall = 400) {
+  const g = state.planet || planetGeometry(state.width, state.height);
   let moved = false;
   for (const t of state.tanks) {
     if (!t.alive) continue;
-    const x0 = clampX(t.x - TANK_HALF_W, state.width);
-    const x1 = clampX(t.x + TANK_HALF_W, state.width);
-    let restY = -Infinity;
-    for (let x = x0; x <= x1; x++) restY = Math.max(restY, state.heights[x]);
-    if (t.y < restY - 0.5) {
-      t.y = Math.min(restY, t.y + maxFall);
+    // surface distance from the center along the tank's own radial line, so the
+    // comparison stays consistent while the tank moves radially
+    const phi = Math.atan2(t.x - g.cx, g.cy - t.y);
+    const xs = clampX(g.cx + g.R * Math.sin(phi), state.width);
+    const surfD = Math.hypot(xs - g.cx, state.heights[xs] - g.cy); // ground distance from center
+    const dx = t.x - g.cx;
+    const dy = t.y - g.cy;
+    const d = Math.hypot(dx, dy) || 1;
+    const ux = dx / d;
+    const uy = dy / d;
+    if (d > surfD + 0.5) {
+      // floating above ground: fall toward the planet center
+      const fall = Math.min(d - surfD, maxFall);
+      t.x -= ux * fall;
+      t.y -= uy * fall;
       moved = true;
-    } else if (t.y > restY) {
-      t.y = restY; // snap up — never below the surface
+    } else if (d < surfD - 0.5) {
+      // inside the ground: push back out to the surface
+      const rise = Math.min(surfD - d, maxFall);
+      t.x += ux * rise;
+      t.y += uy * rise;
       moved = true;
-    }
-    // raise a flat pad under the tank so the whole footprint is at the tank's base
-    for (let x = x0; x <= x1; x++) {
-      if (state.heights[x] < t.y) {
-        state.heights[x] = t.y;
-        state.terrainChanged = true;
-        moved = true;
-      }
     }
     // keep inside world horizontally
     t.x = Math.max(TANK_HALF_W, Math.min(state.width - TANK_HALF_W, t.x));
@@ -104,7 +150,7 @@ export function settleTanks(state, maxFall = 400) {
 export function checkFallout(state) {
   const events = [];
   for (const t of state.tanks) {
-    if (t.alive && t.y > state.height + 40) {
+    if (t.alive && (t.y > state.height + 40 || t.x < 0 || t.x >= state.width)) {
       t.alive = false;
       t.hp = 0;
       events.push({ type: 'kill', tank: t, x: clampX(t.x, state.width), y: state.height - 10, fell: true });

@@ -1,5 +1,5 @@
 // Core game state machine. Pure module (no DOM) — unit-testable in Node.
-import { WORLD_W, WORLD_H, generateTerrain, findSpawn, findSpawnApart, placeSpawns, isAreaFree, makeRng, surfaceY } from './terrain.js';
+import { WORLD_W, WORLD_H, generateTerrain, planetGeometry, findSpawn, findSpawnApart, placeSpawns, isAreaFree, makeRng, surfaceY } from './terrain.js';
 import { stepProjectile, bounceProjectile, explode, settleTanks, checkFallout, TANK_HALF_H } from './physics.js';
 import { WEAPONS, getWeapon, fireWeapon, muzzlePosition, facingForAngle } from './weapons.js';
 
@@ -10,6 +10,7 @@ export const PLAYER_COLORS = ['#ff5252', '#4fc3f7', '#9ccc65', '#ffb142'];
 
 export function createGame({ playerConfigs, seed = 1, width = WORLD_W, height = WORLD_H }) {
   const rng = makeRng(seed ^ 0xabcdef);
+  const planet = planetGeometry(width, height);
   const heights = generateTerrain(seed, width, height);
   const players = playerConfigs.map((cfg, i) => ({
     index: i,
@@ -35,7 +36,7 @@ export function createGame({ playerConfigs, seed = 1, width = WORLD_W, height = 
     };
   });
   const state = {
-    seed, width, height, heights, rng,
+    seed, width, height, heights, rng, planet,
     players, tanks,
     phase: 'aim', // 'aim' | 'resolving' | 'gameover'
     current: 0, turn: 1, round: 1,
@@ -109,7 +110,7 @@ export function fire(state, { angle, power } = {}) {
   t.facing = facingForAngle(state.aim.angle);
   if (t.ammo[weapon.id] !== Infinity) t.ammo[weapon.id]--;
 
-  const { effects, events } = fireWeapon(weapon, t, state.aim.angle, state.aim.power);
+  const { effects, events } = fireWeapon(weapon, t, state.aim.angle, state.aim.power, state.planet);
   state.events.push(...events);
   state.lastShot = { weapon: weapon.id, angle: state.aim.angle, power: state.aim.power, tank: t.index };
 
@@ -118,7 +119,7 @@ export function fire(state, { angle, power } = {}) {
       state.projectiles.push(e.p);
     } else if (e.kind === 'mine') {
       const groundY = surfaceY(state.heights, e.x, state.width);
-      state.mines.push({ x: e.x, y: groundY, owner: e.owner, armed: false, age: 0, radius: 26, maxDamage: 55 });
+      state.mines.push({ x: e.x, y: groundY, owner: e.owner, armed: false, age: 0, radius: 30, maxDamage: 60 });
       state.events.push({ type: 'minePlaced', x: e.x, y: groundY });
     } else if (e.kind === 'teleport') {
       teleportTank(state, t);
@@ -154,7 +155,7 @@ function impactProjectile(state, p) {
     case 'grenade':
       if (p.bounces > 0) {
         p.bounces--;
-        if (bounceProjectile(p, state.heights, state.width)) {
+        if (bounceProjectile(p, state.heights, state.width, state.height)) {
           state.events.push({ type: 'bounce', x: p.x, y: p.y });
           return; // still flying
         }

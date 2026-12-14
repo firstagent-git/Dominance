@@ -1,6 +1,6 @@
 // Bootstrap: menus, HUD, main loop, CPU turns, event wiring.
 import { createGame, update, fire, selectWeapon, drainEvents, currentTank, forceSkip, chargePower, flipFacing, PLAYER_COLORS, START_LIVES } from './game.js';
-import { WEAPONS, getWeapon } from './weapons.js';
+import { WEAPONS, getWeapon, aimAngleAt } from './weapons.js';
 import { chooseShot } from './ai.js';
 import { createRenderer } from './render.js';
 import { createAudio } from './audio.js';
@@ -217,15 +217,14 @@ function handleHumanInput(dt) {
   // mouse aim only on frames where the pointer actually moved, and keyboard
   // input below always wins over the mouse
   if (input.mouse.moved && input.mouse.inside) {
-    const dx = input.mouse.x - t.x;
-    const dy = (t.y - 12) - input.mouse.y;
-    if (Math.hypot(dx, dy) > 4) {
-      // full 0..180° range: aiming past 90° turns the barrel to the other side
-      state.aim.angle = Math.max(5, Math.min(175, (Math.atan2(dy, dx) * 180) / Math.PI));
+    const dist = Math.hypot(input.mouse.x - t.x, input.mouse.y - (t.y - 12));
+    if (dist > 4) {
+      // aim in the tank's local frame on the planet: 90° = radially up; aiming
+      // past 90° turns the barrel to the other side along the curved surface
+      state.aim.angle = Math.max(5, Math.min(175, aimAngleAt(t, input.mouse.x, input.mouse.y, state.planet)));
       t.facing = state.aim.angle <= 90 ? 1 : -1;
     }
     if (!charging) {
-      const dist = Math.hypot(dx, dy);
       state.aim.power = Math.max(5, Math.min(100, (dist / 500) * 100));
     }
   }

@@ -2,21 +2,27 @@
 // picks the shot predicted to land closest to the nearest living enemy.
 // Pure module (no DOM).
 import { stepProjectile, TANK_HALF_H } from './physics.js';
-import { getWeapon } from './weapons.js';
+import { getWeapon, launchDirection, muzzlePosition } from './weapons.js';
 
 const MAX_SPEED = 620;
 
-// Simulate a shot; returns the minimum distance to `target` along the trajectory.
-function simulate(state, x, y, vx, vy, target, wind, maxT = 5) {
+// Simulate a shot with the real planet physics. Returns the distance from the
+// IMPACT point to `target` (the number that matters on curved terrain, where a
+// shell may pass close mid-flight but land on a mountain in between); shots that
+// fizzle out into space are heavily penalized.
+function simulate(state, x, y, vx, vy, target, wind, maxT = 8) {
   const p = { x, y, vx, vy, age: 0 };
   const dt = 1 / 60;
   let best = Infinity;
   const heights = state.heights;
   for (let t = 0; t < maxT; t += dt) {
     const res = stepProjectile(p, heights, state.width, state.height, wind, dt);
-    const d = Math.hypot(p.x - target.x, (p.y) - (target.y - TANK_HALF_H));
+    const d = Math.hypot(p.x - target.x, p.y - (target.y - TANK_HALF_H));
     if (d < best) best = d;
-    if (res.hit) break;
+    if (res.hit) {
+      if (res.out) return 1000 + best;
+      return d;
+    }
   }
   return best;
 }
@@ -37,17 +43,17 @@ export function chooseShot(state, tank, difficulty = 1) {
   const weaponId = usable[Math.floor(state.rng() * usable.length)];
   const weapon = getWeapon(weaponId);
 
-  // aim angle spans 0..180 so the AI can shoot to either side
+  // aim angle spans 0..180 in the tank's local frame (90 = radially up) so the AI
+  // can shoot to either side along the curved surface
   let best = null;
-  for (let power = 35; power <= 100; power += 8) {
-    for (let angle = 15; angle <= 165; angle += 5) {
-      const a = (angle * Math.PI) / 180;
+  for (let power = 35; power <= 100; power += 6) {
+    for (let angle = 15; angle <= 165; angle += 4) {
       const speed = (power / 100) * MAX_SPEED * weapon.power;
-      const vx = Math.cos(a) * speed;
-      const vy = -Math.sin(a) * speed;
-      const mx = tank.x + Math.cos(a) * 20;
-      const my = tank.y - 10 - Math.sin(a) * 20;
-      const score = simulate(state, mx, my, vx, vy, target, state.wind);
+      const dir = launchDirection(tank, angle, state.planet);
+      const vx = dir.x * speed;
+      const vy = dir.y * speed;
+      const m = muzzlePosition(tank, angle, state.planet);
+      const score = simulate(state, m.x, m.y, vx, vy, target, state.wind);
       if (!best || score < best.score) best = { score, angle, power };
     }
   }

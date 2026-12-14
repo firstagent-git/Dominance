@@ -1,7 +1,7 @@
-// Canvas renderer for the game world. Visual only — all rules live in game.js.
-import { surfaceY, WORLD_W, WORLD_H } from './terrain.js';
+// Canvas renderer for the planet world. Visual only — all rules live in game.js.
+import { surfaceY, planetGeometry, makeRng, WORLD_W, WORLD_H } from './terrain.js';
 import { TANK_HALF_H } from './physics.js';
-import { muzzlePosition } from './weapons.js';
+import { muzzlePosition, launchDirection, tankUp } from './weapons.js';
 import { makeTankSprite, makeGroundTile, makeCloud } from './sprites.js';
 
 export function createRenderer(canvas) {
@@ -11,8 +11,13 @@ export function createRenderer(canvas) {
   const tankSprites = new Map();
   const groundTile = makeGroundTile(7);
   const cloud = makeCloud();
-  const clouds = Array.from({ length: 5 }, (_, i) => ({
-    x: (i * 260 + 40) % WORLD_W, y: 30 + (i * 37) % 90, s: 0.7 + (i % 3) * 0.25,
+  const rng = makeRng(1234);
+  // fixed star field for the space background
+  const stars = Array.from({ length: 110 }, () => ({
+    x: rng() * WORLD_W, y: rng() * WORLD_H * 0.85, s: rng() < 0.8 ? 1 : 2, tw: rng() * Math.PI * 2,
+  }));
+  const clouds = Array.from({ length: 4 }, (_, i) => ({
+    x: (i * 280 + 60) % WORLD_W, y: 26 + (i * 31) % 70, s: 0.7 + (i % 3) * 0.25,
   }));
 
   let terrainCanvas = document.createElement('canvas');
@@ -25,19 +30,29 @@ export function createRenderer(canvas) {
     return tankSprites.get(color);
   }
 
-  function redrawTerrain(heights) {
-    const g = terrainCanvas.getContext('2d');
-    g.clearRect(0, 0, WORLD_W, WORLD_H);
-    const pattern = g.createPattern(groundTile, 'repeat');
+  function redrawTerrain(heights, g) {
+    const c = terrainCanvas.getContext('2d');
+    c.clearRect(0, 0, WORLD_W, WORLD_H);
+    const pattern = c.createPattern(groundTile, 'repeat');
     for (let x = 0; x < WORLD_W; x++) {
       const y = heights[x];
-      g.fillStyle = pattern;
-      g.fillRect(x, y, 1, WORLD_H - y);
+      c.fillStyle = pattern;
+      c.fillRect(x, y, 1, WORLD_H - y);
     }
-    // darker outline along the surface for definition
-    g.fillStyle = 'rgba(0,0,0,0.25)';
+    // shade the planet body: darker toward the sphere center (downward on screen)
+    const shade = c.createLinearGradient(0, 0, 0, WORLD_H);
+    shade.addColorStop(0, 'rgba(0,0,0,0)');
+    shade.addColorStop(1, 'rgba(10,6,20,0.55)');
+    c.fillStyle = shade;
+    c.fillRect(0, 0, WORLD_W, WORLD_H);
+    // bright rim along the curved surface for definition
+    c.fillStyle = 'rgba(220,255,220,0.35)';
     for (let x = 0; x < WORLD_W; x++) {
-      g.fillRect(x, heights[x], 1, 1);
+      c.fillRect(x, heights[x], 1, 2);
+    }
+    c.fillStyle = 'rgba(0,0,0,0.3)';
+    for (let x = 0; x < WORLD_W; x++) {
+      c.fillRect(x, heights[x] + 2, 1, 1);
     }
     terrainDirty = false;
   }
@@ -68,80 +83,95 @@ export function createRenderer(canvas) {
     }
   }
 
-  function updateParticles(dt) {
+  function updateParticles(dt, g) {
     for (const p of particles) {
+      // debris also falls toward the planet center
+      const dx = g.cx - p.x;
+      const dy = g.cy - p.y;
+      const d = Math.hypot(dx, dy) || 1;
+      p.vx += (300 * dx / d) * dt;
+      p.vy += (300 * dy / d) * dt;
       p.x += p.vx * dt;
       p.y += p.vy * dt;
-      p.vy += 300 * dt;
       p.life -= dt;
     }
     for (let i = particles.length - 1; i >= 0; i--) if (particles[i].life <= 0) particles.splice(i, 1);
     shake = Math.max(0, shake - dt * 30);
   }
 
+  // Space background: dark sky, stars, a distant sun, drifting clouds.
   function drawSky(t) {
     const grad = ctx.createLinearGradient(0, 0, 0, WORLD_H);
-    grad.addColorStop(0, '#5aa7e8');
-    grad.addColorStop(0.6, '#9fd0f5');
-    grad.addColorStop(1, '#cfe9fb');
+    grad.addColorStop(0, '#050818');
+    grad.addColorStop(0.55, '#0d1440');
+    grad.addColorStop(1, '#1b2a55');
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, WORLD_W, WORLD_H);
-    // sun
+    // stars (some twinkle)
+    for (const s of stars) {
+      const a = 0.5 + 0.5 * Math.sin(t * 2 + s.tw);
+      ctx.fillStyle = `rgba(255,255,255,${(0.35 + 0.65 * a).toFixed(3)})`;
+      ctx.fillRect(Math.round(s.x), Math.round(s.y), s.s, s.s);
+    }
+    // distant sun
     ctx.fillStyle = '#fff7d6';
     ctx.fillRect(WORLD_W - 120, 50, 34, 34);
     ctx.fillStyle = '#ffeeaa';
     ctx.fillRect(WORLD_W - 114, 56, 22, 22);
-    // parallax hills
-    ctx.fillStyle = 'rgba(90,140,190,0.5)';
-    for (let x = 0; x < WORLD_W; x += 4) {
-      const y = WORLD_H * 0.55 + Math.sin(x * 0.008 + 1.7) * 40 + Math.sin(x * 0.021) * 18;
-      ctx.fillRect(x, y, 4, WORLD_H - y);
-    }
     // clouds
     for (const cl of clouds) {
-      const cx = ((cl.x + t * 6 * cl.s) % (WORLD_W + 80)) - 40;
+      const cx = ((cl.x + t * 4 * cl.s) % (WORLD_W + 80)) - 40;
+      ctx.globalAlpha = 0.5;
       ctx.drawImage(cloud, Math.round(cx), cl.y, 48 * cl.s, 20 * cl.s);
+      ctx.globalAlpha = 1;
     }
   }
 
-  function drawTank(t) {
+  // Tanks stand radially on the curved surface: rotated so their "up" points away
+  // from the planet center.
+  function drawTank(t, g) {
     const sprite = getTankSprite(t.player.color);
     const w = sprite.width, h = sprite.height;
+    const up = tankUp(t, g);
+    const tilt = Math.atan2(t.x - g.cx, g.cy - t.y); // surface angle from vertical
     ctx.save();
-    ctx.translate(Math.round(t.x), Math.round(t.y - h));
+    ctx.translate(Math.round(t.x), Math.round(t.y));
+    ctx.rotate(tilt);
     if (t.facing < 0) {
       ctx.scale(-1, 1);
-      ctx.drawImage(sprite, -w, 0);
+      ctx.drawImage(sprite, -w / 2, -h);
     } else {
-      ctx.drawImage(sprite, 0, 0);
+      ctx.drawImage(sprite, -w / 2, -h);
     }
     ctx.restore();
-    // hp bar
+    // hp bar, offset radially above the tank
     const bw = 26;
+    const bx = t.x + up.x * (h + 8) - bw / 2;
+    const by = t.y + up.y * (h + 8);
     ctx.fillStyle = 'rgba(0,0,0,0.55)';
-    ctx.fillRect(Math.round(t.x - bw / 2), Math.round(t.y - h - 8), bw, 4);
+    ctx.fillRect(Math.round(bx), Math.round(by), bw, 4);
     ctx.fillStyle = t.hp > 50 ? '#69f0ae' : t.hp > 25 ? '#ffd54a' : '#ff5252';
-    ctx.fillRect(Math.round(t.x - bw / 2) + 1, Math.round(t.y - h - 7), Math.max(0, (bw - 2) * (t.hp / 100)), 2);
+    ctx.fillRect(Math.round(bx) + 1, Math.round(by) + 1, Math.max(0, (bw - 2) * (t.hp / 100)), 2);
     // shield bubble
     if (t.shield) {
       ctx.strokeStyle = 'rgba(79,195,247,0.9)';
       ctx.lineWidth = 2;
       ctx.beginPath();
-      ctx.arc(Math.round(t.x), Math.round(t.y - TANK_HALF_H - 2), 18, 0, Math.PI * 2);
+      ctx.arc(Math.round(t.x + up.x * (TANK_HALF_H + 2)), Math.round(t.y + up.y * (TANK_HALF_H + 2)), 18, 0, Math.PI * 2);
       ctx.stroke();
     }
   }
 
-  // Aim indicator: only shows the direction the barrel is pointing (no trajectory
-  // preview, no landing marker). A short line with an arrowhead from the muzzle.
-  function drawAimGuide(state) {
+  // Aim indicator: only shows the barrel direction in the tank's local frame
+  // (no trajectory preview, no landing marker). A short line with an arrowhead.
+  function drawAimGuide(state, g) {
     const tank = state.tanks[state.current];
     if (!tank || !tank.alive || state.phase !== 'aim') return;
-    const a = (state.aim.angle * Math.PI) / 180;
-    const m = muzzlePosition(tank, state.aim.angle);
+    const m = muzzlePosition(tank, state.aim.angle, g);
+    const dir = launchDirection(tank, state.aim.angle, g);
     const len = 30;
-    const ex = m.x + Math.cos(a) * len;
-    const ey = m.y - Math.sin(a) * len;
+    const ex = m.x + dir.x * len;
+    const ey = m.y + dir.y * len;
     ctx.strokeStyle = 'rgba(255,255,255,0.9)';
     ctx.lineWidth = 2;
     ctx.beginPath();
@@ -159,8 +189,9 @@ export function createRenderer(canvas) {
   }
 
   function draw(state, t, dt) {
-    updateParticles(dt);
-    if (terrainDirty) redrawTerrain(state.heights);
+    const g = state.planet || planetGeometry(state.width, state.height);
+    updateParticles(dt, g);
+    if (terrainDirty) redrawTerrain(state.heights, g);
     ctx.save();
     if (shake > 0) ctx.translate((Math.random() - 0.5) * shake, (Math.random() - 0.5) * shake);
     drawSky(t);
@@ -188,7 +219,7 @@ export function createRenderer(canvas) {
     }
 
     // tanks
-    for (const tank of state.tanks) if (tank.alive) drawTank(tank);
+    for (const tank of state.tanks) if (tank.alive) drawTank(tank, g);
 
     // projectiles
     for (const p of state.projectiles) {
@@ -200,7 +231,7 @@ export function createRenderer(canvas) {
       }
     }
 
-    drawAimGuide(state);
+    drawAimGuide(state, g);
 
     // particles
     for (const p of particles) {

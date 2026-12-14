@@ -1,10 +1,42 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { generateTerrain, carveCircle, surfaceY, isSolid, findSpawn, makeRng, WORLD_W, WORLD_H } from '../js/terrain.js';
+import { generateTerrain, carveCircle, surfaceY, isSolid, findSpawn, makeRng, planetGeometry, WORLD_W, WORLD_H } from '../js/terrain.js';
 import { stepProjectile, explode, settleTanks, checkFallout, damageAt, TANK_HALF_H } from '../js/physics.js';
 import { createGame, fire, update, selectWeapon, advanceTurn, forceSkip, chargePower, flipFacing, drainEvents, START_LIVES, TANK_HP } from '../js/game.js';
-import { WEAPONS, getWeapon, fireWeapon } from '../js/weapons.js';
+import { WEAPONS, getWeapon, fireWeapon, launchDirection, tankUp } from '../js/weapons.js';
 import { chooseShot } from '../js/ai.js';
+
+test('planet geometry: 1/3-sphere arc spans the world, center below the screen', () => {
+  const g = planetGeometry(WORLD_W, WORLD_H);
+  assert.ok(Math.abs(g.arc - (2 * Math.PI) / 3) < 1e-12, 'arc is one third of a full circle');
+  assert.ok(Math.abs(g.cx - WORLD_W / 2) < 1e-9);
+  assert.ok(g.cy > WORLD_H, 'planet center is below the visible world');
+  // the 120-degree arc spans the full world width
+  assert.ok(Math.abs(2 * g.R * Math.sin(g.arc / 2) - WORLD_W) < 1e-9);
+});
+
+test('terrain follows the sphere arc: center high, edges curve down', () => {
+  for (const seed of [1, 7, 42, 99]) {
+    const h = generateTerrain(seed);
+    const mid = surfaceY(h, WORLD_W / 2, WORLD_W);
+    assert.ok(surfaceY(h, 0, WORLD_W) - mid > 100, `seed ${seed}: left edge lower than center`);
+    assert.ok(surfaceY(h, WORLD_W - 1, WORLD_W) - mid > 100, `seed ${seed}: right edge lower than center`);
+  }
+});
+
+test('gravity pulls projectiles toward the planet center (radial, not straight down)', () => {
+  const h = generateTerrain(3, WORLD_W, WORLD_H);
+  // drop a projectile on the left side of the planet: it must be pulled right (toward center)
+  const p = { x: 120, y: surfaceY(h, 120, WORLD_W) - 120, vx: 0, vy: 0, age: 0 };
+  for (let i = 0; i < 30; i++) stepProjectile(p, h, WORLD_W, WORLD_H, 0, 1 / 60);
+  assert.ok(p.vx > 1, `left-side projectile pulled toward center (vx=${p.vx.toFixed(2)} > 0)`);
+  assert.ok(p.vy > 1, 'and downward');
+  // at the very top of the planet, radial gravity is straight down
+  const q = { x: WORLD_W / 2, y: surfaceY(h, WORLD_W / 2, WORLD_W) - 120, vx: 0, vy: 0, age: 0 };
+  for (let i = 0; i < 30; i++) stepProjectile(q, h, WORLD_W, WORLD_H, 0, 1 / 60);
+  assert.ok(Math.abs(q.vx) < 0.5, 'top-center projectile has no horizontal pull');
+  assert.ok(q.vy > 1, 'top-center projectile falls straight down');
+});
 
 test('terrain generation is deterministic per seed', () => {
   const a = generateTerrain(42);
@@ -196,12 +228,19 @@ test('all weapons produce effects', () => {
   }
 });
 
-test('settleTanks drops a floating tank to the ground', () => {
+test('settleTanks drops a floating tank radially onto the curved surface', () => {
   const state = createGame({ playerConfigs: [{ name: 'A' }, { name: 'B' }], seed: 123 });
   const t = state.tanks[0];
+  const g = state.planet;
   t.y = 100; // floating in the air
   settleTanks(state, 500);
-  assert.equal(t.y, surfaceY(state.heights, t.x, state.width));
+  const d = Math.hypot(t.x - g.cx, t.y - g.cy);
+  // surface distance from the center along the tank's own radial line
+  const phi = Math.atan2(t.x - g.cx, g.cy - t.y);
+  const xs = Math.max(0, Math.min(state.width - 1, Math.round(g.cx + g.R * Math.sin(phi))));
+  const surfD = Math.hypot(xs - g.cx, state.heights[xs] - g.cy);
+  assert.ok(Math.abs(d - surfD) < 1, `tank rests on the surface (d=${d.toFixed(2)}, surface=${surfD.toFixed(2)})`);
+  assert.ok(d >= surfD - 1, 'tank is not inside the planet');
 });
 
 test('fallout destroys a tank that leaves the world', () => {
@@ -262,14 +301,19 @@ test('flipFacing mirrors the aim angle to the other side and back', () => {
   assert.equal(flipFacing(state), false);
 });
 
-test('firing past 90° sends the projectile to the left', () => {
+test('aim angles are planet-local: 90° fires radially outward, 0/180 along the surface', () => {
   const state = createGame({ playerConfigs: [{ name: 'A' }, { name: 'B' }], seed: 502 });
   const t = state.tanks[0];
-  const right = fireWeapon(getWeapon('shell'), t, 30, 80);
-  const left = fireWeapon(getWeapon('shell'), t, 150, 80);
-  assert.ok(right.effects[0].p.vx > 0, 'angle 30° shoots right');
-  assert.ok(left.effects[0].p.vx < 0, 'angle 150° shoots left');
-  assert.ok(Math.abs(left.effects[0].p.vy - right.effects[0].p.vy) < 1e-9, 'same height component');
+  const g = state.planet;
+  const up = tankUp(t, g);
+  const dir90 = launchDirection(t, 90, g);
+  assert.ok(dir90.x * up.x + dir90.y * up.y > 0.999, '90° = straight up (away from planet center)');
+  const right = fireWeapon(getWeapon('shell'), t, 30, 80, g);
+  const left = fireWeapon(getWeapon('shell'), t, 150, 80, g);
+  assert.ok(right.effects[0].p.vx > 0, 'angle 30° shoots to the right');
+  assert.ok(left.effects[0].p.vx < 0, 'angle 150° shoots to the left');
+  // the launch speed magnitude is the same regardless of side
+  assert.ok(Math.abs(Math.hypot(left.effects[0].p.vx, left.effects[0].p.vy) - Math.hypot(right.effects[0].p.vx, right.effects[0].p.vy)) < 1e-9, 'same speed both sides');
 });
 
 test('only the shell has infinite ammo', () => {
@@ -295,19 +339,21 @@ test('bigger weapons carve bigger craters on ground impact', () => {
   assert.ok(big > small, `bunker-size crater (${big}) wider than pellet crater (${small})`);
 });
 
-test('a tank hit by an explosion always remains on the surface', () => {
+test('a tank hit by an explosion always remains on the curved surface', () => {
   const state = createGame({ playerConfigs: [{ name: 'A' }, { name: 'B' }], seed: 321 });
   const victim = state.tanks[1];
+  const g = state.planet;
   victim.hp = 100000; // survive the hit
   explode(state, victim.x, victim.y - TANK_HALF_H, 45, 100);
   for (let i = 0; i < 60 * 10 && state.phase !== 'gameover'; i++) update(state, 1 / 60);
   assert.ok(victim.alive);
-  assert.ok(victim.y <= surfaceY(state.heights, victim.x, state.width) + 0.001, 'never below ground');
-  assert.equal(victim.y, surfaceY(state.heights, victim.x, state.width), 'resting exactly on the surface');
-  // the whole footprint is padded to the tank's base
-  for (let x = Math.round(victim.x) - 13; x <= Math.round(victim.x) + 13; x++) {
-    assert.equal(state.heights[x], victim.y, `column ${x} padded to tank base`);
-  }
+  const d = Math.hypot(victim.x - g.cx, victim.y - g.cy);
+  // surface distance from the center along the tank's own radial line
+  const phi = Math.atan2(victim.x - g.cx, g.cy - victim.y);
+  const xs = Math.max(0, Math.min(state.width - 1, Math.round(g.cx + g.R * Math.sin(phi))));
+  const surfD = Math.hypot(xs - g.cx, state.heights[xs] - g.cy);
+  assert.ok(d >= surfD - 1, `tank never inside the planet (d=${d.toFixed(2)} >= surface=${surfD.toFixed(2)})`);
+  assert.ok(d <= surfD + 2, `tank resting on the surface (d=${d.toFixed(2)} <= surface+2=${(surfD + 2).toFixed(2)})`);
 });
 
 test('tanks spawn at least width/N apart (1/2 screen for 2p, 1/3 for 3p, 1/4 for 4p)', () => {
