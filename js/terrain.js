@@ -65,7 +65,7 @@ export function generateTerrain(seed, width = WORLD_W, height = WORLD_H) {
   const n1 = makeNoise1D(seed ^ 0x9e3779b9, 220); // big mountain ranges
   const n2 = makeNoise1D(seed ^ 0x85ebca6b, 90); // medium bumps
   const n3 = makeNoise1D(seed ^ 0xc2b2ae35, 34); // small detail
-  const amp = height * 0.425; // mountains, 2.5x bigger than before
+  const amp = height * 0.2975; // mountains, 1.75x the original base amplitude
   const heights = new Array(width);
   const phase1 = rng() * 1000;
   const phase2 = rng() * 1000;
