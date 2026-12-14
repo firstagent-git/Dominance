@@ -110,7 +110,7 @@ export function fire(state, { angle, power } = {}) {
   t.facing = facingForAngle(state.aim.angle);
   if (t.ammo[weapon.id] !== Infinity) t.ammo[weapon.id]--;
 
-  const { effects, events } = fireWeapon(weapon, t, state.aim.angle, state.aim.power, state.planet);
+  const { effects, events } = fireWeapon(weapon, t, state.aim.angle, state.aim.power, state.planet, state.heights, state.width);
   state.events.push(...events);
   state.lastShot = { weapon: weapon.id, angle: state.aim.angle, power: state.aim.power, tank: t.index };
 
@@ -139,7 +139,8 @@ export function teleportTank(state, tank) {
   for (let tries = 0; tries < 100; tries++) {
     const x = 40 + state.rng() * (state.width - 80);
     const y = surfaceY(state.heights, x, state.width);
-    if (y > 50 && isAreaFree(state.tanks, x, y, 20, 12, tank.index)) {
+    // keep away from the steep bottom corners where shots are impossible
+    if (y > 50 && y < state.height - 60 && isAreaFree(state.tanks, x, y, 20, 12, tank.index)) {
       state.events.push({ type: 'teleportOut', x: tank.x, y: tank.y - 14 });
       tank.x = x;
       tank.y = y;

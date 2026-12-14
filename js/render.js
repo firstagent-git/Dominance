@@ -167,7 +167,7 @@ export function createRenderer(canvas) {
   function drawAimGuide(state, g) {
     const tank = state.tanks[state.current];
     if (!tank || !tank.alive || state.phase !== 'aim') return;
-    const m = muzzlePosition(tank, state.aim.angle, g);
+    const m = muzzlePosition(tank, state.aim.angle, g, state.heights, state.width);
     const dir = launchDirection(tank, state.aim.angle, g);
     const len = 30;
     const ex = m.x + dir.x * len;

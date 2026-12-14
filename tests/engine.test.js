@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { generateTerrain, carveCircle, surfaceY, isSolid, findSpawn, makeRng, planetGeometry, WORLD_W, WORLD_H } from '../js/terrain.js';
+import { generateTerrain, carveCircle, surfaceY, isSolid, findSpawn, makeRng, planetGeometry, columnAngle, WORLD_W, WORLD_H } from '../js/terrain.js';
 import { stepProjectile, explode, settleTanks, checkFallout, damageAt, TANK_HALF_H } from '../js/physics.js';
 import { createGame, fire, update, selectWeapon, advanceTurn, forceSkip, chargePower, flipFacing, drainEvents, START_LIVES, TANK_HP } from '../js/game.js';
 import { WEAPONS, getWeapon, fireWeapon, launchDirection, tankUp } from '../js/weapons.js';
@@ -66,6 +66,28 @@ test('carveCircle removes terrain inside radius and leaves outside intact', () =
   assert.equal(isSolid(h, WORLD_W, 480, surfaceY(h, 480, WORLD_W)), true);
   const far = surfaceY(h, 100, WORLD_W);
   assert.ok(Math.abs(far - h[100]) < 0.001 || far >= h[100], 'far column untouched or deeper only');
+});
+
+test('craters dig radially toward the planet center, even at the sloped edges', () => {
+  const g = planetGeometry(WORLD_W, WORLD_H);
+  for (const x of [120, 480, 840]) { // left slope, top, right slope
+    const h = generateTerrain(7);
+    const ix = x;
+    const iy = surfaceY(h, x, WORLD_W) - 5;
+    const phi = columnAngle(x, g);
+    // ray radius of the surface point at this column, measured along the radial line
+    const rBefore = (g.cy - h[x]) / Math.cos(phi);
+    const phiBefore = Math.atan2(ix - g.cx, g.cy - h[x]);
+    carveCircle(h, WORLD_W, ix, iy, 30);
+    // after carving, the surface at the impact column sits on the same radial line,
+    // exactly the crater depth (~r = 25..30px) closer to the center
+    const rAfter = (g.cy - h[x]) / Math.cos(phi);
+    const phiAfter = Math.atan2(ix - g.cx, g.cy - h[x]);
+    // a screen-vertical dig would shift the angle by ~0.16 rad at the edges;
+    // a radial dig keeps it nearly constant (heightmap column quantization only)
+    assert.ok(Math.abs(phiAfter - phiBefore) < 0.05, `column ${x}: dig keeps the radial angle (${phiBefore.toFixed(3)} -> ${phiAfter.toFixed(3)})`);
+    assert.ok(rBefore - rAfter > 20, `column ${x}: dug deep along the radial line (${(rBefore - rAfter).toFixed(1)}px, was ${rBefore.toFixed(1)}, now ${rAfter.toFixed(1)})`);
+  }
 });
 
 test('findSpawn returns a point on the surface', () => {
