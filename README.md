@@ -24,9 +24,9 @@ Runs in any modern browser (deployed on **GitHub Pages**) and on **Linux**.
 
 1. Choose 2–4 players; each slot can be a **human** (hot-seat) or a **CPU**.
    Tanks spawn at least a screen-fraction apart (½ screen for 2 players, ⅓ for 3, ¼ for 4).
-2. On your turn: set the **angle**, then **hold Space to charge** the shot — power
-   swings up and down while held — and **release Space to fire** at the current power.
-   (Mouse click fires immediately at the aimed power.)
+2. On your turn: set the **angle** (0–180°), then **hold Space to charge** the shot —
+   power swings up and down while held — and **release Space to fire** at the current
+   power. (Mouse click fires immediately at the aimed power.)
 3. Explosions carve craters — bigger weapons dig bigger holes. Tanks always stay on
    the surface. A destroyed tank respawns until its 3 lives run out.
 
@@ -35,8 +35,8 @@ Runs in any modern browser (deployed on **GitHub Pages**) and on **Linux**.
 | Input | Action |
 |-------|--------|
 | Mouse move | Aim at cursor (only the barrel direction is shown) |
-| ← / → or mouse | Adjust angle |
-| Tab | Flip shot direction to the other side |
+| ← / → or mouse | Adjust angle 0–180° (0° = right, 90° = up, 180° = left — the tank turns around automatically past 90°) |
+| Tab | Quick-flip to the mirrored angle (45° ↔ 135°) |
 | ↑ / ↓ | Adjust power |
 | Hold Space, release to fire (or click) | Charge shot — power depends on hold time |
 | Q / E or 1–0 | Cycle / select weapon |

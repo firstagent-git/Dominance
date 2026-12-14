@@ -182,7 +182,7 @@ test('chooseShot returns a legal shot at the enemy', () => {
   const state = createGame({ playerConfigs: [{ name: 'A', isCPU: true }, { name: 'B', isCPU: true }], seed: 88 });
   const tank = state.tanks[0];
   const shot = chooseShot(state, tank, 1);
-  assert.ok(shot.angle >= 5 && shot.angle <= 85);
+  assert.ok(shot.angle >= 5 && shot.angle <= 175);
   assert.ok(shot.power >= 10 && shot.power <= 100);
   assert.ok(WEAPONS.some((w) => w.id === shot.weaponId));
 });
@@ -246,17 +246,30 @@ test('forceSkip ends the turn without consuming weapon ammo', () => {
   assert.deepEqual(t.ammo, ammoBefore);
 });
 
-test('flipFacing switches the barrel to the other side and back', () => {
+test('flipFacing mirrors the aim angle to the other side and back', () => {
   const state = createGame({ playerConfigs: [{ name: 'A' }, { name: 'B' }], seed: 501 });
   const t = state.tanks[0];
-  const f0 = t.facing;
+  state.aim.angle = 45;
+  t.facing = 1;
   assert.equal(flipFacing(state), true);
-  assert.equal(t.facing, -f0);
+  assert.equal(state.aim.angle, 135);
+  assert.equal(t.facing, -1);
   assert.equal(flipFacing(state), true);
-  assert.equal(t.facing, f0);
+  assert.equal(state.aim.angle, 45);
+  assert.equal(t.facing, 1);
   // not allowed while resolving
   fire(state, { angle: 45, power: 50 });
   assert.equal(flipFacing(state), false);
+});
+
+test('firing past 90° sends the projectile to the left', () => {
+  const state = createGame({ playerConfigs: [{ name: 'A' }, { name: 'B' }], seed: 502 });
+  const t = state.tanks[0];
+  const right = fireWeapon(getWeapon('shell'), t, 30, 80);
+  const left = fireWeapon(getWeapon('shell'), t, 150, 80);
+  assert.ok(right.effects[0].p.vx > 0, 'angle 30° shoots right');
+  assert.ok(left.effects[0].p.vx < 0, 'angle 150° shoots left');
+  assert.ok(Math.abs(left.effects[0].p.vy - right.effects[0].p.vy) < 1e-9, 'same height component');
 });
 
 test('only the shell has infinite ammo', () => {
