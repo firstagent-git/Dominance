@@ -31,6 +31,7 @@ function on(id, type, fn) {
 // Return to the main menu (no reload needed).
 function showMenu() {
   state = null;
+  window.__game = null;
   charging = false;
   if (hudEl) hudEl.classList.add('hidden');
   if (overEl) overEl.classList.add('hidden');
@@ -124,6 +125,7 @@ function startGame(configs) {
     playerConfigs: configs,
     seed: (Math.random() * 2 ** 31) | 0,
   });
+  window.__game = state; // debug/testing handle
   menuEl.classList.add('hidden');
   overEl.classList.add('hidden');
   hudEl.classList.remove('hidden');
@@ -211,22 +213,26 @@ function handleHumanInput(dt) {
   const t = currentTank(state);
   if (!t || state.phase !== 'aim' || t.player.isCPU) return;
   const spd = 90;
+  const prevAngle = state.aim.angle;
   // mouse aim only on frames where the pointer actually moved, and keyboard
   // input below always wins over the mouse
   if (input.mouse.moved && input.mouse.inside) {
     const dx = input.mouse.x - t.x;
     const dy = (t.y - 12) - input.mouse.y;
-    if (Math.abs(dx) > 4) {
-      t.facing = dx >= 0 ? 1 : -1;
-      state.aim.angle = Math.max(0, Math.min(90, (Math.atan2(dy, Math.abs(dx)) * 180) / Math.PI));
+    if (Math.hypot(dx, dy) > 4) {
+      // full 0..180° range: aiming past 90° turns the barrel to the other side
+      state.aim.angle = Math.max(5, Math.min(175, (Math.atan2(dy, dx) * 180) / Math.PI));
+      t.facing = state.aim.angle <= 90 ? 1 : -1;
     }
     if (!charging) {
       const dist = Math.hypot(dx, dy);
       state.aim.power = Math.max(5, Math.min(100, (dist / 500) * 100));
     }
   }
-  if (input.down('ArrowLeft')) state.aim.angle = Math.min(90, state.aim.angle + spd * dt);
+  // arrow keys alone can aim anywhere: 0° = right, 90° = up, 180° = left
+  if (input.down('ArrowLeft')) state.aim.angle = Math.min(180, state.aim.angle + spd * dt);
   if (input.down('ArrowRight')) state.aim.angle = Math.max(0, state.aim.angle - spd * dt);
+  if (state.aim.angle !== prevAngle) t.facing = state.aim.angle <= 90 ? 1 : -1;
   if (input.down('ArrowUp') && !charging) state.aim.power = Math.min(100, state.aim.power + spd * dt);
   if (input.down('ArrowDown') && !charging) state.aim.power = Math.max(5, state.aim.power - spd * dt);
   if (input.pressedOnce('Tab')) { flipFacing(state); audio.ui(); }
