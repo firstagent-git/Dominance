@@ -3,7 +3,7 @@ export function createInput(canvas) {
   const keys = new Set();
   const pressed = new Set(); // keydown edges since last frame (ignores auto-repeat)
   const released = new Set(); // keyup edges since last frame
-  const mouse = { x: 0, y: 0, inside: false, clicked: false };
+  const mouse = { x: 0, y: 0, inside: false, clicked: false, moved: false };
 
   window.addEventListener('keydown', (e) => {
     if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Space', 'Tab'].includes(e.code)) e.preventDefault();
@@ -25,7 +25,7 @@ export function createInput(canvas) {
   }
   canvas.addEventListener('mousemove', (e) => {
     const p = toGameCoords(e);
-    mouse.x = p.x; mouse.y = p.y; mouse.inside = true;
+    mouse.x = p.x; mouse.y = p.y; mouse.inside = true; mouse.moved = true;
   });
   canvas.addEventListener('mouseleave', () => { mouse.inside = false; });
   canvas.addEventListener('mousedown', (e) => {
@@ -38,7 +38,7 @@ export function createInput(canvas) {
     down: (code) => keys.has(code),
     pressedOnce: (code) => pressed.has(code),
     releasedOnce: (code) => released.has(code),
-    endFrame() { pressed.clear(); released.clear(); },
+    endFrame() { pressed.clear(); released.clear(); mouse.moved = false; },
     consumeClick() { const c = mouse.clicked; mouse.clicked = false; return c; },
   };
 }
