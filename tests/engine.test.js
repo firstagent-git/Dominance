@@ -1,10 +1,51 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { generateTerrain, carveCircle, surfaceY, isSolid, findSpawn, makeRng, WORLD_W, WORLD_H } from '../js/terrain.js';
+import { generateTerrain, carveCircle, surfaceY, isSolid, findSpawn, makeRng, planetGeometry, columnAngle, WORLD_W, WORLD_H } from '../js/terrain.js';
 import { stepProjectile, explode, settleTanks, checkFallout, damageAt, TANK_HALF_H } from '../js/physics.js';
 import { createGame, fire, update, selectWeapon, advanceTurn, forceSkip, chargePower, flipFacing, drainEvents, START_LIVES, TANK_HP } from '../js/game.js';
-import { WEAPONS, getWeapon, fireWeapon } from '../js/weapons.js';
+import { WEAPONS, getWeapon, fireWeapon, launchDirection, tankUp } from '../js/weapons.js';
 import { chooseShot } from '../js/ai.js';
+
+test('planet geometry: 1/3-sphere arc spans the world, edges at the bottom corners', () => {
+  const g = planetGeometry(WORLD_W, WORLD_H);
+  assert.ok(Math.abs(g.arc - (2 * Math.PI) / 3) < 1e-12, 'arc is one third of a full circle');
+  assert.ok(Math.abs(g.cx - WORLD_W / 2) < 1e-9);
+  assert.ok(g.cy > WORLD_H, 'planet center is below the visible world');
+  // the 120-degree arc spans the full world width
+  assert.ok(Math.abs(2 * g.R * Math.sin(g.arc / 2) - WORLD_W) < 1e-9);
+  // the arc endpoints (at +/- 60 degrees from the top) land exactly on the
+  // bottom-left and bottom-right corners of the screen
+  const edgeY = g.cy - g.R * Math.cos(g.arc / 2);
+  assert.ok(Math.abs(edgeY - WORLD_H) < 1e-9, `edge y ${edgeY} == screen bottom ${WORLD_H}`);
+  assert.ok(Math.abs(g.cx + g.R * Math.sin(g.arc / 2) - WORLD_W) < 1e-9, 'right endpoint at right edge');
+  assert.ok(Math.abs(g.cx - g.R * Math.sin(g.arc / 2)) < 1e-9, 'left endpoint at left edge');
+});
+
+test('terrain follows the sphere arc: center high, edges curve down to the corners', () => {
+  for (const seed of [1, 7, 42, 99]) {
+    const h = generateTerrain(seed);
+    const mid = surfaceY(h, WORLD_W / 2, WORLD_W);
+    // mountains are big, so allow noise on top of the base curvature
+    assert.ok(surfaceY(h, 0, WORLD_W) - mid > 40, `seed ${seed}: left edge lower than center`);
+    assert.ok(surfaceY(h, WORLD_W - 1, WORLD_W) - mid > 40, `seed ${seed}: right edge lower than center`);
+    // the base sphere edges sit at the bottom corners; terrain never goes below the screen
+    for (const x of [0, 1, WORLD_W - 2, WORLD_W - 1]) assert.ok(h[x] <= WORLD_H, `seed ${seed}: column ${x} inside screen`);
+  }
+});
+
+test('gravity pulls projectiles toward the planet center (radial, not straight down)', () => {
+  const h = generateTerrain(3, WORLD_W, WORLD_H);
+  // drop a projectile on the left side of the planet: it must be pulled right (toward center)
+  const p = { x: 120, y: surfaceY(h, 120, WORLD_W) - 120, vx: 0, vy: 0, age: 0 };
+  for (let i = 0; i < 30; i++) stepProjectile(p, h, WORLD_W, WORLD_H, 0, 1 / 60);
+  assert.ok(p.vx > 1, `left-side projectile pulled toward center (vx=${p.vx.toFixed(2)} > 0)`);
+  assert.ok(p.vy > 1, 'and downward');
+  // at the very top of the planet, radial gravity is straight down
+  const q = { x: WORLD_W / 2, y: surfaceY(h, WORLD_W / 2, WORLD_W) - 120, vx: 0, vy: 0, age: 0 };
+  for (let i = 0; i < 30; i++) stepProjectile(q, h, WORLD_W, WORLD_H, 0, 1 / 60);
+  assert.ok(Math.abs(q.vx) < 0.5, 'top-center projectile has no horizontal pull');
+  assert.ok(q.vy > 1, 'top-center projectile falls straight down');
+});
 
 test('terrain generation is deterministic per seed', () => {
   const a = generateTerrain(42);
@@ -25,6 +66,28 @@ test('carveCircle removes terrain inside radius and leaves outside intact', () =
   assert.equal(isSolid(h, WORLD_W, 480, surfaceY(h, 480, WORLD_W)), true);
   const far = surfaceY(h, 100, WORLD_W);
   assert.ok(Math.abs(far - h[100]) < 0.001 || far >= h[100], 'far column untouched or deeper only');
+});
+
+test('craters dig radially toward the planet center, even at the sloped edges', () => {
+  const g = planetGeometry(WORLD_W, WORLD_H);
+  for (const x of [120, 480, 840]) { // left slope, top, right slope
+    const h = generateTerrain(7);
+    const ix = x;
+    const iy = surfaceY(h, x, WORLD_W) - 5;
+    const phi = columnAngle(x, g);
+    // ray radius of the surface point at this column, measured along the radial line
+    const rBefore = (g.cy - h[x]) / Math.cos(phi);
+    const phiBefore = Math.atan2(ix - g.cx, g.cy - h[x]);
+    carveCircle(h, WORLD_W, ix, iy, 30);
+    // after carving, the surface at the impact column sits on the same radial line,
+    // exactly the crater depth (~r = 25..30px) closer to the center
+    const rAfter = (g.cy - h[x]) / Math.cos(phi);
+    const phiAfter = Math.atan2(ix - g.cx, g.cy - h[x]);
+    // a screen-vertical dig would shift the angle by ~0.16 rad at the edges;
+    // a radial dig keeps it nearly constant (heightmap column quantization only)
+    assert.ok(Math.abs(phiAfter - phiBefore) < 0.05, `column ${x}: dig keeps the radial angle (${phiBefore.toFixed(3)} -> ${phiAfter.toFixed(3)})`);
+    assert.ok(rBefore - rAfter > 20, `column ${x}: dug deep along the radial line (${(rBefore - rAfter).toFixed(1)}px, was ${rBefore.toFixed(1)}, now ${rAfter.toFixed(1)})`);
+  }
 });
 
 test('findSpawn returns a point on the surface', () => {
@@ -196,12 +259,29 @@ test('all weapons produce effects', () => {
   }
 });
 
-test('settleTanks drops a floating tank to the ground', () => {
+test('settleTanks drops a floating tank onto the surface (never buried, never floating)', () => {
   const state = createGame({ playerConfigs: [{ name: 'A' }, { name: 'B' }], seed: 123 });
   const t = state.tanks[0];
   t.y = 100; // floating in the air
   settleTanks(state, 500);
-  assert.equal(t.y, surfaceY(state.heights, t.x, state.width));
+  assert.equal(t.y, surfaceY(state.heights, t.x, state.width), 'resting exactly on the surface line');
+  assert.ok(!isSolid(state.heights, state.width, t.x, t.y - 1), 'one pixel above the base is free space');
+});
+
+test('a tank whose ground is completely dug away falls through and loses the game', () => {
+  const state = createGame({ playerConfigs: [{ name: 'A' }, { name: 'B' }], seed: 77 });
+  const t = state.tanks[0];
+  // obliterate all ground under (and around) the tank
+  carveCircle(state.heights, state.width, t.x, t.y, 800, state.height);
+  let fell = false;
+  for (let i = 0; i < 60 * 10 && state.phase !== 'gameover'; i++) {
+    update(state, 1 / 60);
+    for (const e of drainEvents(state)) if (e.type === 'kill' && e.fell && e.tank === t) fell = true;
+  }
+  assert.ok(fell, 'tank fell out of the world when no ground was left');
+  assert.equal(state.players[0].lives, 0, 'no lives left');
+  assert.equal(state.players[0].alive, false, 'player eliminated');
+  assert.equal(state.tanks[0].alive, false, 'tank not respawned on top after falling through');
 });
 
 test('fallout destroys a tank that leaves the world', () => {
@@ -262,14 +342,19 @@ test('flipFacing mirrors the aim angle to the other side and back', () => {
   assert.equal(flipFacing(state), false);
 });
 
-test('firing past 90° sends the projectile to the left', () => {
+test('aim angles are planet-local: 90° fires radially outward, 0/180 along the surface', () => {
   const state = createGame({ playerConfigs: [{ name: 'A' }, { name: 'B' }], seed: 502 });
   const t = state.tanks[0];
-  const right = fireWeapon(getWeapon('shell'), t, 30, 80);
-  const left = fireWeapon(getWeapon('shell'), t, 150, 80);
-  assert.ok(right.effects[0].p.vx > 0, 'angle 30° shoots right');
-  assert.ok(left.effects[0].p.vx < 0, 'angle 150° shoots left');
-  assert.ok(Math.abs(left.effects[0].p.vy - right.effects[0].p.vy) < 1e-9, 'same height component');
+  const g = state.planet;
+  const up = tankUp(t, g);
+  const dir90 = launchDirection(t, 90, g);
+  assert.ok(dir90.x * up.x + dir90.y * up.y > 0.999, '90° = straight up (away from planet center)');
+  const right = fireWeapon(getWeapon('shell'), t, 30, 80, g);
+  const left = fireWeapon(getWeapon('shell'), t, 150, 80, g);
+  assert.ok(right.effects[0].p.vx > 0, 'angle 30° shoots to the right');
+  assert.ok(left.effects[0].p.vx < 0, 'angle 150° shoots to the left');
+  // the launch speed magnitude is the same regardless of side
+  assert.ok(Math.abs(Math.hypot(left.effects[0].p.vx, left.effects[0].p.vy) - Math.hypot(right.effects[0].p.vx, right.effects[0].p.vy)) < 1e-9, 'same speed both sides');
 });
 
 test('only the shell has infinite ammo', () => {
@@ -295,7 +380,7 @@ test('bigger weapons carve bigger craters on ground impact', () => {
   assert.ok(big > small, `bunker-size crater (${big}) wider than pellet crater (${small})`);
 });
 
-test('a tank hit by an explosion always remains on the surface', () => {
+test('a tank hit by an explosion always remains on the curved surface', () => {
   const state = createGame({ playerConfigs: [{ name: 'A' }, { name: 'B' }], seed: 321 });
   const victim = state.tanks[1];
   victim.hp = 100000; // survive the hit

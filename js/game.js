@@ -1,5 +1,5 @@
 // Core game state machine. Pure module (no DOM) — unit-testable in Node.
-import { WORLD_W, WORLD_H, generateTerrain, findSpawn, findSpawnApart, placeSpawns, isAreaFree, makeRng, surfaceY } from './terrain.js';
+import { WORLD_W, WORLD_H, generateTerrain, planetGeometry, findSpawn, findSpawnApart, placeSpawns, isAreaFree, makeRng, surfaceY } from './terrain.js';
 import { stepProjectile, bounceProjectile, explode, settleTanks, checkFallout, TANK_HALF_H } from './physics.js';
 import { WEAPONS, getWeapon, fireWeapon, muzzlePosition, facingForAngle } from './weapons.js';
 
@@ -10,6 +10,7 @@ export const PLAYER_COLORS = ['#ff5252', '#4fc3f7', '#9ccc65', '#ffb142'];
 
 export function createGame({ playerConfigs, seed = 1, width = WORLD_W, height = WORLD_H }) {
   const rng = makeRng(seed ^ 0xabcdef);
+  const planet = planetGeometry(width, height);
   const heights = generateTerrain(seed, width, height);
   const players = playerConfigs.map((cfg, i) => ({
     index: i,
@@ -35,7 +36,7 @@ export function createGame({ playerConfigs, seed = 1, width = WORLD_W, height = 
     };
   });
   const state = {
-    seed, width, height, heights, rng,
+    seed, width, height, heights, rng, planet,
     players, tanks,
     phase: 'aim', // 'aim' | 'resolving' | 'gameover'
     current: 0, turn: 1, round: 1,
@@ -109,7 +110,7 @@ export function fire(state, { angle, power } = {}) {
   t.facing = facingForAngle(state.aim.angle);
   if (t.ammo[weapon.id] !== Infinity) t.ammo[weapon.id]--;
 
-  const { effects, events } = fireWeapon(weapon, t, state.aim.angle, state.aim.power);
+  const { effects, events } = fireWeapon(weapon, t, state.aim.angle, state.aim.power, state.planet, state.heights, state.width);
   state.events.push(...events);
   state.lastShot = { weapon: weapon.id, angle: state.aim.angle, power: state.aim.power, tank: t.index };
 
@@ -118,7 +119,7 @@ export function fire(state, { angle, power } = {}) {
       state.projectiles.push(e.p);
     } else if (e.kind === 'mine') {
       const groundY = surfaceY(state.heights, e.x, state.width);
-      state.mines.push({ x: e.x, y: groundY, owner: e.owner, armed: false, age: 0, radius: 26, maxDamage: 55 });
+      state.mines.push({ x: e.x, y: groundY, owner: e.owner, armed: false, age: 0, radius: 30, maxDamage: 60 });
       state.events.push({ type: 'minePlaced', x: e.x, y: groundY });
     } else if (e.kind === 'teleport') {
       teleportTank(state, t);
@@ -135,16 +136,23 @@ export function fire(state, { angle, power } = {}) {
 }
 
 export function teleportTank(state, tank) {
-  for (let tries = 0; tries < 100; tries++) {
+  // sample several candidates and beam to the highest one: high ground has the
+  // best sightlines on a curved planet, low spots near the bottom corners trap
+  let best = null;
+  for (let tries = 0; tries < 40; tries++) {
     const x = 40 + state.rng() * (state.width - 80);
     const y = surfaceY(state.heights, x, state.width);
-    if (y > 50 && isAreaFree(state.tanks, x, y, 20, 12, tank.index)) {
-      state.events.push({ type: 'teleportOut', x: tank.x, y: tank.y - 14 });
-      tank.x = x;
-      tank.y = y;
-      state.events.push({ type: 'teleportIn', x: tank.x, y: tank.y - 14 });
-      return true;
+    // keep away from the steep bottom corners where shots are impossible
+    if (y > 50 && y < state.height - 60 && isAreaFree(state.tanks, x, y, 20, 12, tank.index)) {
+      if (!best || y < best.y) best = { x, y };
     }
+  }
+  if (best) {
+    state.events.push({ type: 'teleportOut', x: tank.x, y: tank.y - 14 });
+    tank.x = best.x;
+    tank.y = best.y;
+    state.events.push({ type: 'teleportIn', x: tank.x, y: tank.y - 14 });
+    return true;
   }
   return false;
 }
@@ -154,7 +162,7 @@ function impactProjectile(state, p) {
     case 'grenade':
       if (p.bounces > 0) {
         p.bounces--;
-        if (bounceProjectile(p, state.heights, state.width)) {
+        if (bounceProjectile(p, state.heights, state.width, state.height)) {
           state.events.push({ type: 'bounce', x: p.x, y: p.y });
           return; // still flying
         }
@@ -250,24 +258,34 @@ function resolveKills(state) {
     if (!t.alive && !t.counted) {
       t.counted = true;
       const p = t.player;
-      p.lives--;
-      state.events.push({ type: 'lifeLost', tank: t.index, player: p.index, lives: p.lives, x: t.x, y: t.y - 20 });
-      if (p.lives > 0) {
-        // respawn at a fresh spot, keeping the same minimum spacing as the initial placement
-        const others = state.tanks.filter((o) => o.alive && o.index !== t.index).map((o) => ({ x: o.x }));
-        const minDist = state.width / state.players.length;
-        const spot = findSpawnApart(state.heights, state.width, state.height, state.rng, others, minDist)
-          || findSpawn(state.heights, state.width, state.height, state.rng);
-        t.x = spot.x;
-        t.y = spot.y;
-        t.hp = TANK_HP;
-        t.alive = true;
-        t.counted = false;
-        t.shield = false;
-        state.events.push({ type: 'respawn', tank: t.index, x: t.x, y: t.y });
-      } else {
+      if (t.fellOut) {
+        // fell out of the world (no ground left): that loses the game outright,
+        // no respawn
+        p.lives = 0;
         p.alive = false;
-        state.events.push({ type: 'eliminated', player: p.index });
+        state.events.push({ type: 'lifeLost', tank: t.index, player: p.index, lives: 0, x: t.x, y: t.y - 20 });
+        state.events.push({ type: 'eliminated', player: p.index, fell: true });
+      } else {
+        p.lives--;
+        state.events.push({ type: 'lifeLost', tank: t.index, player: p.index, lives: p.lives, x: t.x, y: t.y - 20 });
+        if (p.lives > 0) {
+          // respawn at a fresh spot, keeping the same minimum spacing as the initial placement
+          const others = state.tanks.filter((o) => o.alive && o.index !== t.index).map((o) => ({ x: o.x }));
+          const minDist = state.width / state.players.length;
+          const spot = findSpawnApart(state.heights, state.width, state.height, state.rng, others, minDist)
+            || findSpawn(state.heights, state.width, state.height, state.rng);
+          t.x = spot.x;
+          t.y = spot.y;
+          t.hp = TANK_HP;
+          t.alive = true;
+          t.counted = false;
+          t.shield = false;
+          t.fellOut = false;
+          state.events.push({ type: 'respawn', tank: t.index, x: t.x, y: t.y });
+        } else {
+          p.alive = false;
+          state.events.push({ type: 'eliminated', player: p.index });
+        }
       }
     }
   }

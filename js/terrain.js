@@ -1,11 +1,32 @@
-// Procedural hilly terrain as a heightmap. Pure module (no DOM) so it can be unit-tested in Node.
+// Procedural planet terrain as a heightmap. Pure module (no DOM) so it can be unit-tested in Node.
 //
-// The world is `width` x `height` pixels. `heights[x]` is the y coordinate of the
-// terrain surface at column x (larger y = lower on screen). Everything at y >= heights[x]
-// is solid ground.
+// The world is `width` x `height` pixels. The landscape is the top ~1/3 of a sphere
+// (a 120-degree arc spanning the full world width): the planet center sits below the
+// screen and the arc endpoints land on the bottom-left/right screen corners, so the
+// surface curves down toward the edges just like a horizon.
+// `heights[x]` is the y coordinate of the terrain surface at column x (larger y =
+// lower on screen). Everything at y >= heights[x] is solid ground (inside the planet).
 
 export const WORLD_W = 960;
 export const WORLD_H = 540;
+
+// The visible landscape covers one third of the full sphere.
+export const PLANET_ARC = (2 * Math.PI) / 3; // 120 degrees
+
+// Geometry of the planet for a given world size: the 120-degree arc spans exactly
+// the world width and its endpoints land on the bottom-left/right screen corners,
+// so the center sits at (width/2, height + R/2), below the screen.
+export function planetGeometry(width = WORLD_W, height = WORLD_H) {
+  const R = width / (2 * Math.sin(PLANET_ARC / 2));
+  const cy = height + R / 2;
+  return { cx: width / 2, cy, R, topY: cy - R, arc: PLANET_ARC };
+}
+
+// Angle (from the vertical axis through the center, 0 = top of the planet) of a
+// world column on the base sphere.
+export function columnAngle(x, g) {
+  return Math.asin(Math.max(-1, Math.min(1, (x - g.cx) / g.R)));
+}
 
 // Deterministic RNG (mulberry32) so a seed fully reproduces a map.
 export function makeRng(seed) {
@@ -36,27 +57,27 @@ function makeNoise1D(seed, cellSize) {
   };
 }
 
-// Generate a hilly heightmap. `baseline` is the average surface depth from the top.
+// Generate the planet surface: the base sphere arc plus seeded mountain ranges
+// added radially on top of it (positive elevation = outward = mountain).
 export function generateTerrain(seed, width = WORLD_W, height = WORLD_H) {
   const rng = makeRng(seed);
-  const n1 = makeNoise1D(seed ^ 0x9e3779b9, 220); // big hills
+  const g = planetGeometry(width, height);
+  const n1 = makeNoise1D(seed ^ 0x9e3779b9, 220); // big mountain ranges
   const n2 = makeNoise1D(seed ^ 0x85ebca6b, 90); // medium bumps
   const n3 = makeNoise1D(seed ^ 0xc2b2ae35, 34); // small detail
-  const base = height * 0.62;
-  const amp = height * 0.26;
+  const amp = height * 0.2975; // mountains, 1.75x the original base amplitude
   const heights = new Array(width);
   const phase1 = rng() * 1000;
   const phase2 = rng() * 1000;
   for (let x = 0; x < width; x++) {
-    const h =
-      base +
+    const phi = columnAngle(x, g);
+    const e =
       (n1(x + phase1) - 0.5) * amp +
       (n2(x + phase2) - 0.5) * amp * 0.45 +
       (n3(x) - 0.5) * amp * 0.18;
-    // Keep the very edges a bit higher so tanks don't spawn half off-screen.
-    const edge = Math.min(x, width - 1 - x);
-    const edgeLift = edge < 24 ? (24 - edge) * 6 : 0;
-    heights[x] = Math.max(40, Math.min(height - 8, h - edgeLift));
+    const r = g.R + e; // surface radius at this angle
+    const y = g.cy - r * Math.cos(phi);
+    heights[x] = Math.max(40, Math.min(height, y)); // edges may reach the bottom corners
   }
   return heights;
 }
@@ -69,37 +90,60 @@ export function surfaceY(heights, x, width) {
   return heights[clampX(x, width)];
 }
 
+// For the visible cap (< 180 degrees) the planet interior at column x is exactly
+// everything at or below the surface line.
 export function isSolid(heights, width, x, y) {
   if (x < 0 || x >= width) return false;
   return y >= heights[Math.round(x)];
 }
 
-// Remove all terrain inside a circle (explosion carving). Returns true if anything changed.
-export function carveCircle(heights, width, cx, cy, r) {
+// Dig a crater: remove terrain inside a circle of radius r around (ix, iy). The dig
+// follows the planet's center gravity exactly: each affected column's surface is
+// moved ALONG ITS OWN RADIAL LINE toward the sphere center (angle from the center
+// stays constant, radius shrinks), so craters stay circular on the curved surface
+// even near the edges. Craters can dig arbitrarily deep — there is no artificial
+// inner floor. Returns true if anything changed.
+export function carveCircle(heights, width, ix, iy, r, height = WORLD_H) {
+  const g = planetGeometry(width, height);
+  // crater center in column space: use the impact column's base-sphere angle, and
+  // measure the impact radius along that column's radial line — consistent with how
+  // every other column's surface radius is measured on the sloped edges
+  const phi0 = columnAngle(clampX(ix, width), g);
+  const impactR = (g.cy - iy) / Math.cos(phi0); // radial distance of the impact point
   let changed = false;
-  const x0 = Math.max(0, Math.floor(cx - r));
-  const x1 = Math.min(width - 1, Math.ceil(cx + r));
+  const x0 = Math.max(0, Math.floor(ix - r * 1.8));
+  const x1 = Math.min(width - 1, Math.ceil(ix + r * 1.8));
   for (let x = x0; x <= x1; x++) {
-    const dx = x - cx;
-    const dy = Math.sqrt(Math.max(0, r * r - dx * dx));
-    const bottom = cy + dy;
-    if (bottom > heights[x]) {
-      heights[x] = Math.min(bottom, heights[x] + r * 2 + 40);
+    const phi = columnAngle(x, g);
+    const arc = Math.abs(phi - phi0) * g.R; // surface distance from the impact
+    if (arc >= r) continue;
+    const depth = Math.sqrt(r * r - arc * arc);
+    // new surface point on the same radial line, `depth` closer to the center
+    const rNew = impactR - depth;
+    const ny = g.cy - rNew * Math.cos(phi);
+    if (ny > heights[x]) {
+      heights[x] = Math.min(ny, heights[x] + r * 2 + 40);
       changed = true;
     }
   }
   return changed;
 }
 
-// Add terrain back inside a circle (kept for future fill mechanics).
-export function fillCircle(heights, width, height, cx, cy, r) {
-  const x0 = Math.max(0, Math.floor(cx - r));
-  const x1 = Math.min(width - 1, Math.ceil(cx + r));
+// Add terrain back inside a circle (radially outward, away from the center).
+export function fillCircle(heights, width, height, ix, iy, r) {
+  const g = planetGeometry(width, height);
+  const phi0 = columnAngle(clampX(ix, width), g);
+  const impactR = (g.cy - iy) / Math.cos(phi0);
+  const x0 = Math.max(0, Math.floor(ix - r * 1.8));
+  const x1 = Math.min(width - 1, Math.ceil(ix + r * 1.8));
   for (let x = x0; x <= x1; x++) {
-    const dx = x - cx;
-    const dy = Math.sqrt(Math.max(0, r * r - dx * dx));
-    const top = cy - dy;
-    if (top < heights[x]) heights[x] = Math.max(20, top);
+    const phi = columnAngle(x, g);
+    const arc = Math.abs(phi - phi0) * g.R;
+    if (arc >= r) continue;
+    const depth = Math.sqrt(r * r - arc * arc);
+    const rNew = impactR + depth; // same radial line, farther from the center
+    const ny = g.cy - rNew * Math.cos(phi);
+    if (ny < heights[x]) heights[x] = Math.max(20, ny);
   }
 }
 
@@ -108,8 +152,9 @@ export function findSpawn(heights, width, height, rng, margin = 40, tankWidth = 
   for (let tries = 0; tries < 200; tries++) {
     const x = margin + tankWidth + Math.floor(rng() * (width - 2 * (margin + tankWidth)));
     const y = heights[x];
-    // require some clearance above ground
-    if (y > 60 && y < height - 20) return { x, y };
+    // require clearance above ground and away from the steep bottom corners,
+    // where the muzzle would be buried in the slope and shots are impossible
+    if (y > 60 && y < height - 60) return { x, y };
   }
   // Fallback: scan for the flattest spot.
   let best = margin;
@@ -131,7 +176,7 @@ export function findSpawnApart(heights, width, height, rng, placed, minDist, mar
   for (let tries = 0; tries < 300; tries++) {
     const x = margin + tankWidth + Math.floor(rng() * (width - 2 * (margin + tankWidth)));
     const y = heights[x];
-    if (y > 60 && y < height - 20 && placed.every((p) => Math.abs(p.x - x) >= minDist)) return { x, y };
+    if (y > 60 && y < height - 60 && placed.every((p) => Math.abs(p.x - x) >= minDist)) return { x, y };
   }
   return null;
 }
