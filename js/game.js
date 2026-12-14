@@ -1,7 +1,7 @@
 // Core game state machine. Pure module (no DOM) — unit-testable in Node.
 import { WORLD_W, WORLD_H, generateTerrain, findSpawn, findSpawnApart, placeSpawns, isAreaFree, makeRng, surfaceY } from './terrain.js';
 import { stepProjectile, bounceProjectile, explode, settleTanks, checkFallout, TANK_HALF_H } from './physics.js';
-import { WEAPONS, getWeapon, fireWeapon, muzzlePosition } from './weapons.js';
+import { WEAPONS, getWeapon, fireWeapon, muzzlePosition, facingForAngle } from './weapons.js';
 
 export const START_LIVES = 3;
 export const TANK_HP = 100;
@@ -105,6 +105,8 @@ export function fire(state, { angle, power } = {}) {
   if (t.ammo[weapon.id] <= 0) return false;
   if (angle !== undefined) state.aim.angle = angle;
   if (power !== undefined) state.aim.power = power;
+  state.aim.angle = Math.max(0, Math.min(180, state.aim.angle));
+  t.facing = facingForAngle(state.aim.angle);
   if (t.ammo[weapon.id] !== Infinity) t.ammo[weapon.id]--;
 
   const { effects, events } = fireWeapon(weapon, t, state.aim.angle, state.aim.power);
@@ -322,11 +324,13 @@ export function update(state, dt) {
   }
 }
 
-// Flip the current tank's barrel to the other side (keyboard aiming support).
+// Flip the barrel to the mirrored direction (Tab): 45° <-> 135°, i.e. the other
+// side. With the 0..180° aim angle the tank turns around automatically past 90°.
 export function flipFacing(state) {
   const t = currentTank(state);
   if (!t || state.phase !== 'aim') return false;
-  t.facing *= -1;
+  state.aim.angle = Math.max(0, Math.min(180, 180 - state.aim.angle));
+  t.facing = facingForAngle(state.aim.angle);
   return true;
 }
 
