@@ -5,7 +5,6 @@ PNG sprites for moveable objects. Generate them with `node tools/gen-sprites.mjs
 | File | Size (W x H px) | Description |
 |---|---|---|
 | `tank_body.png` | 26 x 18 | Turret + hull, grey template facing right (recoloured per player; use only #464646, #808080, #adadad) |
-| `tank_steel.png` | 26 x 18 | Barrel + tracks, fixed colours |
 | `proj_shell.png` | 4 x 4 | Normal shell |
 | `proj_napalm.png` | 4 x 4 | Napalm shell |
 | `proj_missile.png` | 7 x 4 | Missile with exhaust flame |
