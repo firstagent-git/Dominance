@@ -110,29 +110,64 @@ export function explode(state, cx, cy, radius, maxDamage, { carve = true } = {})
   return events;
 }
 
-// Let tanks fall/settle onto the (possibly carved) surface. The surface is the
-// heightmap line, so a tank always rests ON it vertically: it is placed on the
-// highest ground point under its footprint and a small pad is raised beneath it,
-// so it can never end up buried inside the planet or floating in the air. If the
-// ground under a tank is dug away completely, the tank simply falls through and
-// checkFallout eliminates it once it leaves the world. Returns true if any tank
-// moved (or terrain was adjusted).
+// Highest ground point (smallest y) under a tank footprint centered at column x.
+function restYAt(state, x) {
+  const x0 = clampX(x - TANK_HALF_W, state.width);
+  const x1 = clampX(x + TANK_HALF_W, state.width);
+  let restY = -Infinity;
+  for (let c = x0; c <= x1; c++) restY = Math.max(restY, state.heights[c]);
+  return restY;
+}
+
+// Let tanks fall/settle onto the (possibly carved) surface. Falling follows the
+// planet's gravity: an unsupported tank moves along its own radial line TOWARD
+// THE SPHERE CENTER (not straight down) until its footprint touches the ground,
+// at most `maxFall` px per call. A small pad is raised beneath a landed tank so it
+// never ends up buried or floating. If the ground under a tank is dug away
+// completely, it falls out of the world and checkFallout eliminates it.
+// Returns true if any tank moved (or terrain was adjusted).
 export function settleTanks(state, maxFall = 400) {
+  const g = planetGeometry(state.width, state.height);
   let moved = false;
   for (const t of state.tanks) {
     if (!t.alive) continue;
-    const x0 = clampX(t.x - TANK_HALF_W, state.width);
-    const x1 = clampX(t.x + TANK_HALF_W, state.width);
-    let restY = -Infinity;
-    for (let x = x0; x <= x1; x++) restY = Math.max(restY, state.heights[x]);
+    let restY = restYAt(state, t.x);
+    let landed = true;
     if (t.y < restY - 0.5) {
-      t.y = Math.min(restY, t.y + maxFall);
+      // radial fall toward the planet center
+      const dx = t.x - g.cx;
+      const dy = t.y - g.cy;
+      const dist = Math.hypot(dx, dy) || 1;
+      const ux = dx / dist;
+      const uy = dy / dist;
+      const sx = t.x;
+      const sy = t.y;
+      landed = false;
+      let s = 0;
+      while (s < maxFall) {
+        s = Math.min(maxFall, s + 1);
+        const nx = sx - ux * s;
+        const ny = sy - uy * s;
+        t.x = nx;
+        t.y = ny;
+        if (nx < 0 || nx >= state.width || ny > state.height + 40) break; // fell out
+        const ry = restYAt(state, nx);
+        if (ny >= ry - 0.5) {
+          t.y = ry; // touch down on the surface
+          restY = ry;
+          landed = true;
+          break;
+        }
+      }
       moved = true;
     } else if (t.y > restY) {
       t.y = restY; // snap up — never below the surface
       moved = true;
     }
+    if (!landed) continue; // still in the air (or falling out of the world)
     // raise a flat pad under the tank so the whole footprint is at the tank's base
+    const x0 = clampX(t.x - TANK_HALF_W, state.width);
+    const x1 = clampX(t.x + TANK_HALF_W, state.width);
     for (let x = x0; x <= x1; x++) {
       if (state.heights[x] < t.y) {
         state.heights[x] = t.y;
@@ -140,7 +175,7 @@ export function settleTanks(state, maxFall = 400) {
         moved = true;
       }
     }
-    // keep inside world horizontally
+    // keep resting tanks inside the world horizontally
     t.x = Math.max(TANK_HALF_W, Math.min(state.width - TANK_HALF_W, t.x));
   }
   return moved;
@@ -156,7 +191,7 @@ export function checkFallout(state) {
       t.alive = false;
       t.hp = 0;
       t.fellOut = true;
-      events.push({ type: 'kill', tank: t, x: clampX(t.x, state.width), y: state.height - 10, fell: true });
+      events.push({ type: 'kill', tank: t, x: clampX(t.x, state.width), y: Math.min(t.y, state.height - 10), fell: true });
     }
   }
   return events;
