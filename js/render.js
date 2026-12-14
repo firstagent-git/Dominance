@@ -2,7 +2,7 @@
 import { surfaceY, planetGeometry, makeRng, WORLD_W, WORLD_H } from './terrain.js';
 import { TANK_HALF_H } from './physics.js';
 import { muzzlePosition, launchDirection, tankUp } from './weapons.js';
-import { makeTankSprite, makeGroundTile, makeCloud } from './sprites.js';
+import { makeTankSprite, makeGroundTile, makeCloud, sprite } from './sprites.js';
 
 export function createRenderer(canvas) {
   const ctx = canvas.getContext('2d');
@@ -25,8 +25,13 @@ export function createRenderer(canvas) {
   terrainCanvas.height = WORLD_H;
   let terrainDirty = true;
 
+  // Returns null until the tank PNGs have loaded; only caches real sprites.
   function getTankSprite(color) {
-    if (!tankSprites.has(color)) tankSprites.set(color, makeTankSprite(color));
+    if (!tankSprites.has(color)) {
+      const s = makeTankSprite(color);
+      if (!s) return null;
+      tankSprites.set(color, s);
+    }
     return tankSprites.get(color);
   }
 
@@ -130,20 +135,18 @@ export function createRenderer(canvas) {
   // Tanks stand radially on the curved surface: rotated so their "up" points away
   // from the planet center.
   function drawTank(t, g) {
-    const sprite = getTankSprite(t.player.color);
-    const w = sprite.width, h = sprite.height;
+    const tankSprite = getTankSprite(t.player.color);
+    const w = 26, h = 18;
     const up = tankUp(t, g);
     const tilt = Math.atan2(t.x - g.cx, g.cy - t.y); // surface angle from vertical
-    ctx.save();
-    ctx.translate(Math.round(t.x), Math.round(t.y));
-    ctx.rotate(tilt);
-    if (t.facing < 0) {
-      ctx.scale(-1, 1);
-      ctx.drawImage(sprite, -w / 2, -h);
-    } else {
-      ctx.drawImage(sprite, -w / 2, -h);
+    if (tankSprite) {
+      ctx.save();
+      ctx.translate(Math.round(t.x), Math.round(t.y));
+      ctx.rotate(tilt);
+      if (t.facing < 0) ctx.scale(-1, 1);
+      ctx.drawImage(tankSprite, -w / 2, -h);
+      ctx.restore();
     }
-    ctx.restore();
     // hp bar, offset radially above the tank
     const bw = 26;
     const bx = t.x + up.x * (h + 8) - bw / 2;
@@ -197,25 +200,18 @@ export function createRenderer(canvas) {
     drawSky(t);
     ctx.drawImage(terrainCanvas, 0, 0);
 
-    // fires (napalm)
+    // fires (napalm): 3 flicker frames, 10x12 anchored bottom-center
     for (const f of state.fires) {
-      const flick = 2 + Math.sin(t * 20 + f.x) * 2;
-      ctx.fillStyle = '#ff8f00';
-      ctx.fillRect(Math.round(f.x - 5), Math.round(f.y - 8 - flick), 10, 8 + flick);
-      ctx.fillStyle = '#ffd54a';
-      ctx.fillRect(Math.round(f.x - 3), Math.round(f.y - 5 - flick * 0.5), 6, 5);
+      const flick = 2 + Math.sin(t * 20 + f.x) * 2; // 0..4
+      const frame = sprite(`fire_${Math.min(2, Math.floor(flick * 0.75))}`);
+      if (frame) ctx.drawImage(frame, Math.round(f.x - 5), Math.round(f.y - 12));
     }
 
-    // mines
+    // mines: 8x9 anchored bottom-center
     for (const m of state.mines) {
-      ctx.fillStyle = '#37474f';
-      ctx.fillRect(Math.round(m.x - 4), Math.round(m.y - 4), 8, 4);
-      ctx.fillStyle = m.armed ? '#ff5252' : '#9e9e9e';
-      ctx.fillRect(Math.round(m.x - 1), Math.round(m.y - 7), 2, 3);
-      if (m.armed && Math.sin(t * 8) > 0) {
-        ctx.fillStyle = '#ff5252';
-        ctx.fillRect(Math.round(m.x - 1), Math.round(m.y - 9), 2, 2);
-      }
+      const name = !m.armed ? 'mine' : Math.sin(t * 8) > 0 ? 'mine_armed_blink' : 'mine_armed';
+      const img = sprite(name);
+      if (img) ctx.drawImage(img, Math.round(m.x - 4), Math.round(m.y - 9));
     }
 
     // tanks
@@ -223,11 +219,12 @@ export function createRenderer(canvas) {
 
     // projectiles
     for (const p of state.projectiles) {
-      ctx.fillStyle = p.type === 'napalm' ? '#ff8f00' : p.type === 'missile' ? '#eceff1' : '#263238';
-      ctx.fillRect(Math.round(p.x - 2), Math.round(p.y - 2), 4, 4);
       if (p.type === 'missile') {
-        ctx.fillStyle = '#ffd54a';
-        ctx.fillRect(Math.round(p.x - 5), Math.round(p.y), 3, 1);
+        const img = sprite('proj_missile');
+        if (img) ctx.drawImage(img, Math.round(p.x - 5), Math.round(p.y - 2));
+      } else {
+        const img = sprite(p.type === 'napalm' ? 'proj_napalm' : 'proj_shell');
+        if (img) ctx.drawImage(img, Math.round(p.x - 2), Math.round(p.y - 2));
       }
     }
 
