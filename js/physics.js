@@ -8,11 +8,13 @@ export const TANK_HALF_W = 13;
 export const TANK_HALF_H = 9;
 
 // Projectiles that get farther than R * ESCAPE_FACTOR from the planet center (or
-// far above the world) are lost in space and count as out of bounds. A projectile
-// that is moving outward and already beyond ESCAPE_ORBIT is on an escape trajectory,
-// and MAX_AGE caps any remaining (near-)orbital loops so a turn can never stall.
+// far above the world) are lost in space and count as out of bounds. With
+// constant-magnitude radial gravity there is no true escape velocity, so the
+// outward-moving rule only fires far beyond any reachable lob (max climb ~v^2/2g);
+// out-of-bounds and MAX_AGE are the effective "lost in space" conditions, and
+// MAX_AGE caps any (near-)orbital loops so a turn can never stall.
 const ESCAPE_FACTOR = 3;
-const ESCAPE_ORBIT = 1.5;
+const ESCAPE_ORBIT = 2.5;
 const MAX_AGE = 10; // seconds of flight before the shell fizzles out
 
 // Step a projectile by dt. Gravity accelerates it toward the planet center.

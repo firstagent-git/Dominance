@@ -97,22 +97,34 @@ export function isSolid(heights, width, x, y) {
   return y >= heights[Math.round(x)];
 }
 
-// Dig a crater: remove terrain inside a circle of radius r around (ix, iy), digging
-// radially INTO the planet (toward the sphere center), following the curvature.
-// Returns true if anything changed.
+// Craters never dig deeper than MAX_DIG below the base sphere, so explosions can
+// hollow out the surface but can never excavate a bottomless pit (bottom-corner
+// pits would trap tanks where no shot can leave the pocket).
+const MAX_DIG = 110;
+
+// Dig a crater: remove terrain inside a circle of radius r around (ix, iy). The dig
+// follows the planet's center gravity exactly: each affected column's surface is
+// moved ALONG ITS OWN RADIAL LINE toward the sphere center (angle from the center
+// stays constant, radius shrinks), so craters stay circular on the curved surface
+// even near the edges. Returns true if anything changed.
 export function carveCircle(heights, width, ix, iy, r, height = WORLD_H) {
   const g = planetGeometry(width, height);
-  const phi0 = Math.atan2(ix - g.cx, g.cy - iy); // angle of the impact point
+  // crater center in column space: use the impact column's base-sphere angle, and
+  // measure the impact radius along that column's radial line — consistent with how
+  // every other column's surface radius is measured on the sloped edges
+  const phi0 = columnAngle(clampX(ix, width), g);
+  const impactR = (g.cy - iy) / Math.cos(phi0); // radial distance of the impact point
   let changed = false;
   const x0 = Math.max(0, Math.floor(ix - r * 1.8));
   const x1 = Math.min(width - 1, Math.ceil(ix + r * 1.8));
   for (let x = x0; x <= x1; x++) {
-    const arc = Math.abs(columnAngle(x, g) - phi0) * g.R; // surface distance to impact
+    const phi = columnAngle(x, g);
+    const arc = Math.abs(phi - phi0) * g.R; // surface distance from the impact
     if (arc >= r) continue;
     const depth = Math.sqrt(r * r - arc * arc);
-    const sy = heights[x];
-    const d = Math.hypot(g.cx - x, g.cy - sy) || 1;
-    const ny = sy + ((g.cy - sy) / d) * depth; // push surface toward the center
+    // new surface point on the same radial line, `depth` closer to the center
+    const rNew = Math.max(impactR - depth, g.R - MAX_DIG);
+    const ny = g.cy - rNew * Math.cos(phi);
     if (ny > heights[x]) {
       heights[x] = Math.min(ny, heights[x] + r * 2 + 40);
       changed = true;
@@ -124,16 +136,17 @@ export function carveCircle(heights, width, ix, iy, r, height = WORLD_H) {
 // Add terrain back inside a circle (radially outward, away from the center).
 export function fillCircle(heights, width, height, ix, iy, r) {
   const g = planetGeometry(width, height);
-  const phi0 = Math.atan2(ix - g.cx, g.cy - iy);
+  const phi0 = columnAngle(clampX(ix, width), g);
+  const impactR = (g.cy - iy) / Math.cos(phi0);
   const x0 = Math.max(0, Math.floor(ix - r * 1.8));
   const x1 = Math.min(width - 1, Math.ceil(ix + r * 1.8));
   for (let x = x0; x <= x1; x++) {
-    const arc = Math.abs(columnAngle(x, g) - phi0) * g.R;
+    const phi = columnAngle(x, g);
+    const arc = Math.abs(phi - phi0) * g.R;
     if (arc >= r) continue;
     const depth = Math.sqrt(r * r - arc * arc);
-    const sy = heights[x];
-    const d = Math.hypot(g.cx - x, g.cy - sy) || 1;
-    const ny = sy - ((g.cy - sy) / d) * depth; // push surface away from the center
+    const rNew = impactR + depth; // same radial line, farther from the center
+    const ny = g.cy - rNew * Math.cos(phi);
     if (ny < heights[x]) heights[x] = Math.max(20, ny);
   }
 }
@@ -143,8 +156,9 @@ export function findSpawn(heights, width, height, rng, margin = 40, tankWidth = 
   for (let tries = 0; tries < 200; tries++) {
     const x = margin + tankWidth + Math.floor(rng() * (width - 2 * (margin + tankWidth)));
     const y = heights[x];
-    // require some clearance above ground
-    if (y > 60 && y < height - 20) return { x, y };
+    // require clearance above ground and away from the steep bottom corners,
+    // where the muzzle would be buried in the slope and shots are impossible
+    if (y > 60 && y < height - 60) return { x, y };
   }
   // Fallback: scan for the flattest spot.
   let best = margin;
@@ -166,7 +180,7 @@ export function findSpawnApart(heights, width, height, rng, placed, minDist, mar
   for (let tries = 0; tries < 300; tries++) {
     const x = margin + tankWidth + Math.floor(rng() * (width - 2 * (margin + tankWidth)));
     const y = heights[x];
-    if (y > 60 && y < height - 20 && placed.every((p) => Math.abs(p.x - x) >= minDist)) return { x, y };
+    if (y > 60 && y < height - 60 && placed.every((p) => Math.abs(p.x - x) >= minDist)) return { x, y };
   }
   return null;
 }

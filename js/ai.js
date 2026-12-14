@@ -48,7 +48,7 @@ export function chooseShot(state, tank, difficulty = 1) {
   const tryShot = (angle, power) => {
     const speed = (power / 100) * MAX_SPEED * weapon.power;
     const dir = launchDirection(tank, angle, state.planet);
-    const m = muzzlePosition(tank, angle, state.planet);
+    const m = muzzlePosition(tank, angle, state.planet, state.heights, state.width);
     const score = simulate(state, m.x, m.y, dir.x * speed, dir.y * speed, target, state.wind);
     if (!best || score < best.score) best = { score, angle, power };
   };
@@ -62,6 +62,11 @@ export function chooseShot(state, tank, difficulty = 1) {
     for (let power = Math.max(35, best.power - 6); power <= Math.min(100, best.power + 6); power += 2) {
       for (let angle = Math.max(15, best.angle - 4); angle <= Math.min(165, best.angle + 4); angle += 1) tryShot(angle, power);
     }
+  }
+  // if no shot can land anywhere near the enemy (e.g. trapped in a bottom-corner
+  // pit), beam to a fresh spot instead of wasting the turn
+  if (best && best.score > 250 && tank.ammo.teleport > 0) {
+    return { weaponId: 'teleport', angle: 90, power: 50 };
   }
   // add noise; harder CPUs get less noise
   const err = (state.rng() * 2 - 1) * Math.max(0, 6 - difficulty * 5);

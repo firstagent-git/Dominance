@@ -8,7 +8,7 @@
 //   { kind: 'skip' }                   — end turn immediately
 //   { kind: 'shield', tank }           — defensive buff until the owner's next turn
 
-import { planetGeometry, WORLD_W, WORLD_H } from './terrain.js';
+import { planetGeometry, isSolid, WORLD_W, WORLD_H } from './terrain.js';
 
 export const WEAPONS = [
   { id: 'shell',   name: 'Shell',        ammo: Infinity, power: 1.0, desc: 'Standard explosive shell (unlimited)' },
@@ -61,10 +61,21 @@ export function aimAngleAt(tank, tx, ty, planet) {
 }
 
 // Muzzle position: 10px above the tank base along local up, 20px along the barrel.
-export function muzzlePosition(tank, angleDeg, planet = planetGeometry(WORLD_W, WORLD_H)) {
+// On steep slopes the fixed offset can end up inside the ground, so when terrain
+// data is provided the muzzle is walked outward along the barrel until it is in
+// free space (a shell must never start buried in the hillside).
+export function muzzlePosition(tank, angleDeg, planet = planetGeometry(WORLD_W, WORLD_H), heights = null, width = WORLD_W) {
   const up = tankUp(tank, planet);
   const dir = launchDirection(tank, angleDeg, planet);
-  return { x: tank.x + up.x * 10 + dir.x * 20, y: tank.y + up.y * 10 + dir.y * 20 };
+  let mx = tank.x + up.x * 10 + dir.x * 20;
+  let my = tank.y + up.y * 10 + dir.y * 20;
+  if (heights) {
+    for (let i = 0; i < 20 && isSolid(heights, width, mx, my); i++) {
+      mx += dir.x * 2;
+      my += dir.y * 2;
+    }
+  }
+  return { x: mx, y: my };
 }
 
 // facing is derived from the aim angle (used for sprite mirroring)
@@ -74,11 +85,11 @@ export function facingForAngle(angleDeg) {
 
 // Fire a weapon from a tank. angleDeg: 0 = right along the surface, 90 = straight
 // up (away from the planet center), 180 = left. Returns { effects, events }.
-export function fireWeapon(weapon, tank, angleDeg, power, planet = planetGeometry(WORLD_W, WORLD_H)) {
+export function fireWeapon(weapon, tank, angleDeg, power, planet = planetGeometry(WORLD_W, WORLD_H), heights = null, width = WORLD_W) {
   const effects = [];
   const events = [{ type: 'shot', weapon: weapon.id, x: tank.x, y: tank.y - 12 }];
   const speed = (power / 100) * MAX_SPEED * weapon.power;
-  const from = muzzlePosition(tank, angleDeg, planet);
+  const from = muzzlePosition(tank, angleDeg, planet, heights, width);
 
   const baseProjectile = (over = {}) => {
     const dir = launchDirection(tank, angleDeg, planet);
