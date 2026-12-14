@@ -6,21 +6,30 @@ import { createGame, fire, update, selectWeapon, advanceTurn, forceSkip, chargeP
 import { WEAPONS, getWeapon, fireWeapon, launchDirection, tankUp } from '../js/weapons.js';
 import { chooseShot } from '../js/ai.js';
 
-test('planet geometry: 1/3-sphere arc spans the world, center below the screen', () => {
+test('planet geometry: 1/3-sphere arc spans the world, edges at the bottom corners', () => {
   const g = planetGeometry(WORLD_W, WORLD_H);
   assert.ok(Math.abs(g.arc - (2 * Math.PI) / 3) < 1e-12, 'arc is one third of a full circle');
   assert.ok(Math.abs(g.cx - WORLD_W / 2) < 1e-9);
   assert.ok(g.cy > WORLD_H, 'planet center is below the visible world');
   // the 120-degree arc spans the full world width
   assert.ok(Math.abs(2 * g.R * Math.sin(g.arc / 2) - WORLD_W) < 1e-9);
+  // the arc endpoints (at +/- 60 degrees from the top) land exactly on the
+  // bottom-left and bottom-right corners of the screen
+  const edgeY = g.cy - g.R * Math.cos(g.arc / 2);
+  assert.ok(Math.abs(edgeY - WORLD_H) < 1e-9, `edge y ${edgeY} == screen bottom ${WORLD_H}`);
+  assert.ok(Math.abs(g.cx + g.R * Math.sin(g.arc / 2) - WORLD_W) < 1e-9, 'right endpoint at right edge');
+  assert.ok(Math.abs(g.cx - g.R * Math.sin(g.arc / 2)) < 1e-9, 'left endpoint at left edge');
 });
 
-test('terrain follows the sphere arc: center high, edges curve down', () => {
+test('terrain follows the sphere arc: center high, edges curve down to the corners', () => {
   for (const seed of [1, 7, 42, 99]) {
     const h = generateTerrain(seed);
     const mid = surfaceY(h, WORLD_W / 2, WORLD_W);
-    assert.ok(surfaceY(h, 0, WORLD_W) - mid > 100, `seed ${seed}: left edge lower than center`);
-    assert.ok(surfaceY(h, WORLD_W - 1, WORLD_W) - mid > 100, `seed ${seed}: right edge lower than center`);
+    // mountains are big, so allow noise on top of the base curvature
+    assert.ok(surfaceY(h, 0, WORLD_W) - mid > 40, `seed ${seed}: left edge lower than center`);
+    assert.ok(surfaceY(h, WORLD_W - 1, WORLD_W) - mid > 40, `seed ${seed}: right edge lower than center`);
+    // the base sphere edges sit at the bottom corners; terrain never goes below the screen
+    for (const x of [0, 1, WORLD_W - 2, WORLD_W - 1]) assert.ok(h[x] <= WORLD_H, `seed ${seed}: column ${x} inside screen`);
   }
 });
 

@@ -87,8 +87,8 @@ export function fireWeapon(weapon, tank, angleDeg, power, planet = planetGeometr
       p: {
         x: from.x, y: from.y, vx: dir.x * speed, vy: dir.y * speed, age: 0,
         weapon: weapon.id,
-        radius: over.radius ?? 28,
-        maxDamage: over.maxDamage ?? 44,
+        radius: over.radius ?? 32,
+        maxDamage: over.maxDamage ?? 48,
         type: over.type ?? 'shell',
         bounces: over.bounces ?? 0,
         accel: over.accel ?? 0,

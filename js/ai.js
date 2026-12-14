@@ -45,20 +45,26 @@ export function chooseShot(state, tank, difficulty = 1) {
 
   // aim angle spans 0..180 in the tank's local frame (90 = radially up) so the AI
   // can shoot to either side along the curved surface
+  const tryShot = (angle, power) => {
+    const speed = (power / 100) * MAX_SPEED * weapon.power;
+    const dir = launchDirection(tank, angle, state.planet);
+    const m = muzzlePosition(tank, angle, state.planet);
+    const score = simulate(state, m.x, m.y, dir.x * speed, dir.y * speed, target, state.wind);
+    if (!best || score < best.score) best = { score, angle, power };
+  };
   let best = null;
   for (let power = 35; power <= 100; power += 6) {
-    for (let angle = 15; angle <= 165; angle += 4) {
-      const speed = (power / 100) * MAX_SPEED * weapon.power;
-      const dir = launchDirection(tank, angle, state.planet);
-      const vx = dir.x * speed;
-      const vy = dir.y * speed;
-      const m = muzzlePosition(tank, angle, state.planet);
-      const score = simulate(state, m.x, m.y, vx, vy, target, state.wind);
-      if (!best || score < best.score) best = { score, angle, power };
+    for (let angle = 15; angle <= 165; angle += 4) tryShot(angle, power);
+  }
+  // fine pass around the coarse best: on curved terrain the impact point is very
+  // sensitive to angle/power, so refine to land shells right on the target
+  if (best) {
+    for (let power = Math.max(35, best.power - 6); power <= Math.min(100, best.power + 6); power += 2) {
+      for (let angle = Math.max(15, best.angle - 4); angle <= Math.min(165, best.angle + 4); angle += 1) tryShot(angle, power);
     }
   }
   // add noise; harder CPUs get less noise
-  const err = (state.rng() * 2 - 1) * (10 - difficulty * 8);
+  const err = (state.rng() * 2 - 1) * Math.max(0, 6 - difficulty * 5);
   const angle = Math.max(5, Math.min(175, best.angle + err));
   tank.facing = angle <= 90 ? 1 : -1;
   return {

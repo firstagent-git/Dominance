@@ -2,7 +2,8 @@
 //
 // The world is `width` x `height` pixels. The landscape is the top ~1/3 of a sphere
 // (a 120-degree arc spanning the full world width): the planet center sits below the
-// screen, so the surface curves down toward the left/right edges just like a horizon.
+// screen and the arc endpoints land on the bottom-left/right screen corners, so the
+// surface curves down toward the edges just like a horizon.
 // `heights[x]` is the y coordinate of the terrain surface at column x (larger y =
 // lower on screen). Everything at y >= heights[x] is solid ground (inside the planet).
 
@@ -12,12 +13,13 @@ export const WORLD_H = 540;
 // The visible landscape covers one third of the full sphere.
 export const PLANET_ARC = (2 * Math.PI) / 3; // 120 degrees
 
-// Geometry of the planet for a given world size: center below the screen, radius
-// chosen so the 120-degree arc spans exactly the world width.
+// Geometry of the planet for a given world size: the 120-degree arc spans exactly
+// the world width and its endpoints land on the bottom-left/right screen corners,
+// so the center sits at (width/2, height + R/2), below the screen.
 export function planetGeometry(width = WORLD_W, height = WORLD_H) {
   const R = width / (2 * Math.sin(PLANET_ARC / 2));
-  const topY = Math.round(height * 0.22); // screen y of the highest point of the bare sphere
-  return { cx: width / 2, cy: topY + R, R, topY, arc: PLANET_ARC };
+  const cy = height + R / 2;
+  return { cx: width / 2, cy, R, topY: cy - R, arc: PLANET_ARC };
 }
 
 // Angle (from the vertical axis through the center, 0 = top of the planet) of a
@@ -63,7 +65,7 @@ export function generateTerrain(seed, width = WORLD_W, height = WORLD_H) {
   const n1 = makeNoise1D(seed ^ 0x9e3779b9, 220); // big mountain ranges
   const n2 = makeNoise1D(seed ^ 0x85ebca6b, 90); // medium bumps
   const n3 = makeNoise1D(seed ^ 0xc2b2ae35, 34); // small detail
-  const amp = height * 0.17;
+  const amp = height * 0.425; // mountains, 2.5x bigger than before
   const heights = new Array(width);
   const phase1 = rng() * 1000;
   const phase2 = rng() * 1000;
@@ -75,7 +77,7 @@ export function generateTerrain(seed, width = WORLD_W, height = WORLD_H) {
       (n3(x) - 0.5) * amp * 0.18;
     const r = g.R + e; // surface radius at this angle
     const y = g.cy - r * Math.cos(phi);
-    heights[x] = Math.max(40, Math.min(height - 8, y));
+    heights[x] = Math.max(40, Math.min(height, y)); // edges may reach the bottom corners
   }
   return heights;
 }
