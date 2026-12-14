@@ -52,15 +52,6 @@ class Img {
 }
 
 // --- Tank (26x18, facing right) ---
-// Steel parts (barrel + track) are fixed colours.
-const steel = '#3a3f4a', steelDark = '#22252e';
-const ts = new Img(26, 18);
-ts.rect(14, 3, 11, 3, steelDark).rect(14, 3, 11, 1, steel);
-ts.rect(2, 13, 22, 5, steelDark);
-for (let x = 3; x < 24; x += 4) ts.rect(x, 14, 2, 3, steel);
-ts.rect(2, 17, 22, 1, '#14161c');
-ts.save('tank_steel.png');
-
 // Body (turret + hull) as a grey template. Grey levels encode the shade factor:
 // 70 = dark (x0.55), 128 = base (x1.0), 173 = light (x1.35). Recoloured at runtime.
 const DARK = '#464646', BASE = '#808080', LIGHT = '#adadad';
