@@ -1,4 +1,4 @@
-# Tank Battle
+# Dominance
 
 A modern, pixel-art, turn-based artillery game inspired by the DOS classic *Tank Wars*.
 Up to **4 players** battle on a procedurally generated, destructible hilly landscape.
