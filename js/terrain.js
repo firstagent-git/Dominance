@@ -97,33 +97,57 @@ export function isSolid(heights, width, x, y) {
   return y >= heights[Math.round(x)];
 }
 
-// Dig a crater: remove terrain inside a circle of radius r around (ix, iy). The dig
-// follows the planet's center gravity exactly: each affected column's surface is
-// moved ALONG ITS OWN RADIAL LINE toward the sphere center (angle from the center
-// stays constant, radius shrinks), so craters stay circular on the curved surface
-// even near the edges. Craters can dig arbitrarily deep — there is no artificial
-// inner floor. Returns true if anything changed.
+// Is world point (px, py) removed by a blast disc of radius r at (ix, iy), where
+// gravity points to the planet center? The removed region is the disc itself plus
+// its radial "shadow" pointing AWAY from the center: any point whose ray from the
+// planet center passes through the disc before reaching the point. This makes the
+// crater open up along the local gravity direction (toward the sky radially), not
+// straight up the screen column.
+function inRadialCrater(g, ix, iy, r, px, py) {
+  // vectors from the planet center (y flipped so +up)
+  const ax = ix - g.cx;
+  const ay = g.cy - iy;
+  const bx = px - g.cx;
+  const by = g.cy - py;
+  const rho = Math.hypot(bx, by);
+  if (rho === 0) return false;
+  // inside the disc itself
+  if ((px - ix) * (px - ix) + (py - iy) * (py - iy) <= r * r) return true;
+  // unit ray from center toward P
+  const ux = bx / rho;
+  const uy = by / rho;
+  const along = ax * ux + ay * uy; // projection of disc center on the ray
+  if (along <= 0) return false;
+  const perp2 = ax * ax + ay * ay - along * along; // squared distance from ray to disc center
+  if (perp2 >= r * r) return false;
+  const rhoIn = along - Math.sqrt(r * r - perp2); // where the ray enters the disc
+  return rho >= rhoIn;
+}
+
+// Dig a crater: remove the blast disc of radius r around (ix, iy) together with all
+// terrain radially outward of it (relative to the planet center, which is the center
+// of gravity). Craters are therefore oriented toward the sphere center everywhere,
+// including on the tilted slopes near the screen edges. Craters can dig arbitrarily
+// deep — there is no artificial inner floor. Returns true if anything changed.
 export function carveCircle(heights, width, ix, iy, r, height = WORLD_H) {
   const g = planetGeometry(width, height);
-  // crater center in column space: use the impact column's base-sphere angle, and
-  // measure the impact radius along that column's radial line — consistent with how
-  // every other column's surface radius is measured on the sloped edges
-  const phi0 = columnAngle(clampX(ix, width), g);
-  const impactR = (g.cy - iy) / Math.cos(phi0); // radial distance of the impact point
   let changed = false;
-  const x0 = Math.max(0, Math.floor(ix - r * 1.8));
-  const x1 = Math.min(width - 1, Math.ceil(ix + r * 1.8));
+  // the radial shadow tilts by at most the planet arc half-angle; widen the scan
+  const x0 = Math.max(0, Math.floor(ix - r * 2.5));
+  const x1 = Math.min(width - 1, Math.ceil(ix + r * 2.5));
+  const yBottom = Math.ceil(iy + r) + 1; // nothing below the disc can be removed
   for (let x = x0; x <= x1; x++) {
-    const phi = columnAngle(x, g);
-    const arc = Math.abs(phi - phi0) * g.R; // surface distance from the impact
-    if (arc >= r) continue;
-    const depth = Math.sqrt(r * r - arc * arc);
-    // new surface point on the same radial line, `depth` closer to the center
-    const rNew = impactR - depth;
-    const ny = g.cy - rNew * Math.cos(phi);
-    if (ny > heights[x]) {
-      heights[x] = Math.min(ny, heights[x] + r * 2 + 40);
-      changed = true;
+    const top = heights[x];
+    if (top >= yBottom) continue;
+    // find the deepest removed point in this column, scanning up toward the surface
+    for (let y = yBottom; y > top; y--) {
+      if (inRadialCrater(g, ix, iy, r, x, y)) {
+        if (y > heights[x]) {
+          heights[x] = y;
+          changed = true;
+        }
+        break;
+      }
     }
   }
   return changed;
