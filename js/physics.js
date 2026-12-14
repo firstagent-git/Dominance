@@ -146,13 +146,16 @@ export function settleTanks(state, maxFall = 400) {
   return moved;
 }
 
-// A tank is destroyed if it fell out of the world.
+// A tank is destroyed if it fell out of the world (e.g. all ground under it was
+// dug away). Marked with fellOut so resolveKills can eliminate the player instead
+// of respawning them.
 export function checkFallout(state) {
   const events = [];
   for (const t of state.tanks) {
     if (t.alive && (t.y > state.height + 40 || t.x < 0 || t.x >= state.width)) {
       t.alive = false;
       t.hp = 0;
+      t.fellOut = true;
       events.push({ type: 'kill', tank: t, x: clampX(t.x, state.width), y: state.height - 10, fell: true });
     }
   }

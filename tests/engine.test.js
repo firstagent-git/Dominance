@@ -268,18 +268,20 @@ test('settleTanks drops a floating tank onto the surface (never buried, never fl
   assert.ok(!isSolid(state.heights, state.width, t.x, t.y - 1), 'one pixel above the base is free space');
 });
 
-test('a tank whose ground is completely dug away falls through the planet and loses a life', () => {
+test('a tank whose ground is completely dug away falls through and loses the game', () => {
   const state = createGame({ playerConfigs: [{ name: 'A' }, { name: 'B' }], seed: 77 });
   const t = state.tanks[0];
   // obliterate all ground under (and around) the tank
   carveCircle(state.heights, state.width, t.x, t.y, 800, state.height);
   let fell = false;
-  for (let i = 0; i < 60 * 10 && !fell; i++) {
+  for (let i = 0; i < 60 * 10 && state.phase !== 'gameover'; i++) {
     update(state, 1 / 60);
     for (const e of drainEvents(state)) if (e.type === 'kill' && e.fell && e.tank === t) fell = true;
   }
   assert.ok(fell, 'tank fell out of the world when no ground was left');
-  assert.equal(state.players[0].lives, START_LIVES - 1, 'lost exactly one life');
+  assert.equal(state.players[0].lives, 0, 'no lives left');
+  assert.equal(state.players[0].alive, false, 'player eliminated');
+  assert.equal(state.tanks[0].alive, false, 'tank not respawned on top after falling through');
 });
 
 test('fallout destroys a tank that leaves the world', () => {

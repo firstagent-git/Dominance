@@ -258,24 +258,34 @@ function resolveKills(state) {
     if (!t.alive && !t.counted) {
       t.counted = true;
       const p = t.player;
-      p.lives--;
-      state.events.push({ type: 'lifeLost', tank: t.index, player: p.index, lives: p.lives, x: t.x, y: t.y - 20 });
-      if (p.lives > 0) {
-        // respawn at a fresh spot, keeping the same minimum spacing as the initial placement
-        const others = state.tanks.filter((o) => o.alive && o.index !== t.index).map((o) => ({ x: o.x }));
-        const minDist = state.width / state.players.length;
-        const spot = findSpawnApart(state.heights, state.width, state.height, state.rng, others, minDist)
-          || findSpawn(state.heights, state.width, state.height, state.rng);
-        t.x = spot.x;
-        t.y = spot.y;
-        t.hp = TANK_HP;
-        t.alive = true;
-        t.counted = false;
-        t.shield = false;
-        state.events.push({ type: 'respawn', tank: t.index, x: t.x, y: t.y });
-      } else {
+      if (t.fellOut) {
+        // fell out of the world (no ground left): that loses the game outright,
+        // no respawn
+        p.lives = 0;
         p.alive = false;
-        state.events.push({ type: 'eliminated', player: p.index });
+        state.events.push({ type: 'lifeLost', tank: t.index, player: p.index, lives: 0, x: t.x, y: t.y - 20 });
+        state.events.push({ type: 'eliminated', player: p.index, fell: true });
+      } else {
+        p.lives--;
+        state.events.push({ type: 'lifeLost', tank: t.index, player: p.index, lives: p.lives, x: t.x, y: t.y - 20 });
+        if (p.lives > 0) {
+          // respawn at a fresh spot, keeping the same minimum spacing as the initial placement
+          const others = state.tanks.filter((o) => o.alive && o.index !== t.index).map((o) => ({ x: o.x }));
+          const minDist = state.width / state.players.length;
+          const spot = findSpawnApart(state.heights, state.width, state.height, state.rng, others, minDist)
+            || findSpawn(state.heights, state.width, state.height, state.rng);
+          t.x = spot.x;
+          t.y = spot.y;
+          t.hp = TANK_HP;
+          t.alive = true;
+          t.counted = false;
+          t.shield = false;
+          t.fellOut = false;
+          state.events.push({ type: 'respawn', tank: t.index, x: t.x, y: t.y });
+        } else {
+          p.alive = false;
+          state.events.push({ type: 'eliminated', player: p.index });
+        }
       }
     }
   }
