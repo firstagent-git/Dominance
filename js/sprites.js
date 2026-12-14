@@ -21,7 +21,6 @@ export function isReady(img) {
 
 export const SPRITES = {
   tankBody: loadImage('tank_body'),
-  tankSteel: loadImage('tank_steel'),
   shell: loadImage('proj_shell'),
   napalm: loadImage('proj_napalm'),
   missile: loadImage('proj_missile'),
@@ -35,15 +34,15 @@ export const SPRITES = {
 const SHADE_BY_GREY = { 70: 0.55, 128: 1, 173: 1.35 };
 
 // Tank sprite, facing right, 26x18, tinted with the player colour `base`.
-// Returns null until the PNGs have loaded.
+// Returns null until the PNG has loaded.
 export function makeTankSprite(base) {
-  const { tankBody, tankSteel } = SPRITES;
-  if (!isReady(tankBody) || !isReady(tankSteel)) return null;
+  const { tankBody } = SPRITES;
+  if (!isReady(tankBody)) return null;
   const w = tankBody.naturalWidth, h = tankBody.naturalHeight;
-  const body = makeCanvas(w, h);
-  const bg = body.getContext('2d');
-  bg.drawImage(tankBody, 0, 0);
-  const data = bg.getImageData(0, 0, w, h);
+  const c = makeCanvas(w, h);
+  const g = c.getContext('2d');
+  g.drawImage(tankBody, 0, 0);
+  const data = g.getImageData(0, 0, w, h);
   const n = parseInt(base.slice(1), 16);
   const rgb = [(n >> 16) & 255, (n >> 8) & 255, n & 255];
   for (let i = 0; i < data.data.length; i += 4) {
@@ -51,11 +50,7 @@ export function makeTankSprite(base) {
     const f = SHADE_BY_GREY[data.data[i]] ?? data.data[i] / 128;
     for (let k = 0; k < 3; k++) data.data[i + k] = Math.min(255, Math.max(0, Math.round(rgb[k] * f)));
   }
-  bg.putImageData(data, 0, 0);
-  const c = makeCanvas(w, h);
-  const g = c.getContext('2d');
-  g.drawImage(tankSteel, 0, 0);
-  g.drawImage(body, 0, 0);
+  g.putImageData(data, 0, 0);
   return c;
 }
 
