@@ -1,6 +1,6 @@
-// Sprites. Moving, repeated sprites (tanks, projectiles, fire, mines) are PNG
-// files in assets/sprites/ (generate them with `node tools/gen-sprites.mjs`).
-// Background/UI pieces are still drawn procedurally below.
+// Sprites. Moveable sprites (tanks, projectiles, fire, mines) are PNG files in
+// assets/sprites/ (generate them with `node tools/gen-sprites.mjs`).
+// Background/UI art (ground, clouds, icons) is still drawn procedurally.
 
 function makeCanvas(w, h) {
   const c = document.createElement('canvas');
@@ -9,63 +9,53 @@ function makeCanvas(w, h) {
   return c;
 }
 
-function shadeRGB(hex, f) {
-  const n = parseInt(hex.slice(1), 16);
-  const clamp = (v) => Math.min(255, Math.max(0, Math.round(v * f)));
-  return [clamp((n >> 16) & 255), clamp((n >> 8) & 255), clamp(n & 255)];
-}
-
-// ---- PNG sprite loading ----
-const SPRITE_DIR = new URL('../assets/sprites/', import.meta.url);
-const SPRITE_NAMES = [
-  'tank_body', 'tank_steel',
-  'proj_shell', 'proj_napalm', 'proj_missile',
-  'fire_0', 'fire_1', 'fire_2',
-  'mine', 'mine_armed', 'mine_armed_blink',
-];
-
-export const images = {};
-for (const name of SPRITE_NAMES) {
+function loadImage(name) {
   const img = new Image();
-  img.src = new URL(`${name}.png`, SPRITE_DIR).href;
-  images[name] = img;
+  img.src = new URL(`../assets/sprites/${name}.png`, import.meta.url).href;
+  return img;
 }
 
-// Returns the image if it has finished loading, otherwise null.
-export function sprite(name) {
-  const img = images[name];
-  return img && img.complete && img.naturalWidth > 0 ? img : null;
+export function isReady(img) {
+  return !!img && img.complete && img.naturalWidth > 0;
 }
 
-// Marker greys used in tank_body.png (must match tools/gen-sprites.mjs).
-const MARK_DARK = 0x46, MARK_BASE = 0x80, MARK_LIGHT = 0xad;
+export const SPRITES = {
+  tankBody: loadImage('tank_body'),
+  tankSteel: loadImage('tank_steel'),
+  shell: loadImage('proj_shell'),
+  napalm: loadImage('proj_napalm'),
+  missile: loadImage('proj_missile'),
+  fire: [loadImage('fire_0'), loadImage('fire_1'), loadImage('fire_2')],
+  mine: loadImage('mine'),
+  mineArmed: loadImage('mine_armed'),
+  mineArmedBlink: loadImage('mine_armed_blink'),
+};
 
-// Tank sprite, facing right. 26x18 px. `base` is the player color.
-// Built from the PNGs; returns null until they have loaded.
+// Grey levels in tank_body.png -> shade factor applied to the player colour.
+const SHADE_BY_GREY = { 70: 0.55, 128: 1, 173: 1.35 };
+
+// Tank sprite, facing right, 26x18, tinted with the player colour `base`.
+// Returns null until the PNGs have loaded.
 export function makeTankSprite(base) {
-  const body = sprite('tank_body');
-  const steel = sprite('tank_steel');
-  if (!body || !steel) return null;
-  const c = makeCanvas(26, 18);
-  const g = c.getContext('2d');
-  g.drawImage(body, 0, 0);
-  const px = g.getImageData(0, 0, 26, 18);
-  const d = px.data;
-  const pal = {
-    [MARK_DARK]: shadeRGB(base, 0.55),
-    [MARK_BASE]: shadeRGB(base, 1),
-    [MARK_LIGHT]: shadeRGB(base, 1.35),
-  };
-  for (let i = 0; i < d.length; i += 4) {
-    if (d[i + 3] === 0) continue;
-    const col = pal[d[i]];
-    if (col) { d[i] = col[0]; d[i + 1] = col[1]; d[i + 2] = col[2]; }
+  const { tankBody, tankSteel } = SPRITES;
+  if (!isReady(tankBody) || !isReady(tankSteel)) return null;
+  const w = tankBody.naturalWidth, h = tankBody.naturalHeight;
+  const body = makeCanvas(w, h);
+  const bg = body.getContext('2d');
+  bg.drawImage(tankBody, 0, 0);
+  const data = bg.getImageData(0, 0, w, h);
+  const n = parseInt(base.slice(1), 16);
+  const rgb = [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+  for (let i = 0; i < data.data.length; i += 4) {
+    if (data.data[i + 3] === 0) continue;
+    const f = SHADE_BY_GREY[data.data[i]] ?? data.data[i] / 128;
+    for (let k = 0; k < 3; k++) data.data[i + k] = Math.min(255, Math.max(0, Math.round(rgb[k] * f)));
   }
-  g.clearRect(0, 0, 26, 18);
-  g.drawImage(steel, 0, 0);
-  const tmp = makeCanvas(26, 18);
-  tmp.getContext('2d').putImageData(px, 0, 0);
-  g.drawImage(tmp, 0, 0);
+  bg.putImageData(data, 0, 0);
+  const c = makeCanvas(w, h);
+  const g = c.getContext('2d');
+  g.drawImage(tankSteel, 0, 0);
+  g.drawImage(body, 0, 0);
   return c;
 }
 

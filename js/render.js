@@ -2,7 +2,7 @@
 import { surfaceY, planetGeometry, makeRng, WORLD_W, WORLD_H } from './terrain.js';
 import { TANK_HALF_H } from './physics.js';
 import { muzzlePosition, launchDirection, tankUp } from './weapons.js';
-import { makeTankSprite, makeGroundTile, makeCloud, sprite } from './sprites.js';
+import { makeTankSprite, makeGroundTile, makeCloud, SPRITES, isReady } from './sprites.js';
 
 export function createRenderer(canvas) {
   const ctx = canvas.getContext('2d');
@@ -33,6 +33,10 @@ export function createRenderer(canvas) {
       tankSprites.set(color, s);
     }
     return tankSprites.get(color);
+  }
+
+  function drawSprite(img, x, y) {
+    if (isReady(img)) ctx.drawImage(img, Math.round(x), Math.round(y));
   }
 
   function redrawTerrain(heights, g) {
@@ -135,18 +139,21 @@ export function createRenderer(canvas) {
   // Tanks stand radially on the curved surface: rotated so their "up" points away
   // from the planet center.
   function drawTank(t, g) {
-    const tankSprite = getTankSprite(t.player.color);
-    const w = 26, h = 18;
+    const sprite = getTankSprite(t.player.color);
+    if (!sprite) return;
+    const w = sprite.width, h = sprite.height;
     const up = tankUp(t, g);
     const tilt = Math.atan2(t.x - g.cx, g.cy - t.y); // surface angle from vertical
-    if (tankSprite) {
-      ctx.save();
-      ctx.translate(Math.round(t.x), Math.round(t.y));
-      ctx.rotate(tilt);
-      if (t.facing < 0) ctx.scale(-1, 1);
-      ctx.drawImage(tankSprite, -w / 2, -h);
-      ctx.restore();
+    ctx.save();
+    ctx.translate(Math.round(t.x), Math.round(t.y));
+    ctx.rotate(tilt);
+    if (t.facing < 0) {
+      ctx.scale(-1, 1);
+      ctx.drawImage(sprite, -w / 2, -h);
+    } else {
+      ctx.drawImage(sprite, -w / 2, -h);
     }
+    ctx.restore();
     // hp bar, offset radially above the tank
     const bw = 26;
     const bx = t.x + up.x * (h + 8) - bw / 2;
@@ -200,18 +207,17 @@ export function createRenderer(canvas) {
     drawSky(t);
     ctx.drawImage(terrainCanvas, 0, 0);
 
-    // fires (napalm): 3 flicker frames, 10x12 anchored bottom-center
+    // fires (napalm): 3 flicker frames, 10x12, bottom-anchored
     for (const f of state.fires) {
       const flick = 2 + Math.sin(t * 20 + f.x) * 2; // 0..4
-      const frame = sprite(`fire_${Math.min(2, Math.floor(flick * 0.75))}`);
-      if (frame) ctx.drawImage(frame, Math.round(f.x - 5), Math.round(f.y - 12));
+      const frame = SPRITES.fire[Math.round(flick / 2)];
+      drawSprite(frame, f.x - 5, f.y - 12);
     }
 
-    // mines: 8x9 anchored bottom-center
+    // mines: 8x9
     for (const m of state.mines) {
-      const name = !m.armed ? 'mine' : Math.sin(t * 8) > 0 ? 'mine_armed_blink' : 'mine_armed';
-      const img = sprite(name);
-      if (img) ctx.drawImage(img, Math.round(m.x - 4), Math.round(m.y - 9));
+      const img = !m.armed ? SPRITES.mine : Math.sin(t * 8) > 0 ? SPRITES.mineArmedBlink : SPRITES.mineArmed;
+      drawSprite(img, m.x - 4, m.y - 9);
     }
 
     // tanks
@@ -219,13 +225,8 @@ export function createRenderer(canvas) {
 
     // projectiles
     for (const p of state.projectiles) {
-      if (p.type === 'missile') {
-        const img = sprite('proj_missile');
-        if (img) ctx.drawImage(img, Math.round(p.x - 5), Math.round(p.y - 2));
-      } else {
-        const img = sprite(p.type === 'napalm' ? 'proj_napalm' : 'proj_shell');
-        if (img) ctx.drawImage(img, Math.round(p.x - 2), Math.round(p.y - 2));
-      }
+      if (p.type === 'missile') drawSprite(SPRITES.missile, p.x - 5, p.y - 2);
+      else drawSprite(p.type === 'napalm' ? SPRITES.napalm : SPRITES.shell, p.x - 2, p.y - 2);
     }
 
     drawAimGuide(state, g);
