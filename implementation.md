@@ -1,4 +1,4 @@
-# Tank Battle — Implementation Plan
+# Dominance — Implementation Plan
 
 ## Vision
 A modern, pixel-art, turn-based artillery game inspired by the DOS classic *Tank Wars*.
