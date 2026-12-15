@@ -1,5 +1,5 @@
 // Core game state machine. Pure module (no DOM) — unit-testable in Node.
-import { WORLD_W, WORLD_H, generateTerrain, planetGeometry, placeSpawns, isAreaFree, makeRng, surfaceY } from './terrain.js';
+import { WORLD_W, WORLD_H, generateTerrain, planetGeometry, placeSpawns, makeRng, surfaceY } from './terrain.js';
 import { stepProjectile, bounceProjectile, explode, settleTanks, checkFallout, TANK_HALF_H } from './physics.js';
 import { WEAPONS, getWeapon, fireWeapon, muzzlePosition, facingForAngle } from './weapons.js';
 
@@ -39,7 +39,7 @@ export function createGame({ playerConfigs, seed = 1, width = WORLD_W, height = 
     phase: 'aim', // 'aim' | 'resolving' | 'gameover'
     current: 0, turn: 1, round: 1,
     wind: 0,
-    projectiles: [], mines: [], fires: [],
+    projectiles: [], fires: [],
     events: [],
     aim: { angle: 45, power: 60 },
     winner: null, draw: false,
@@ -128,12 +128,6 @@ export function fire(state, { angle, power } = {}) {
   for (const e of effects) {
     if (e.kind === 'projectile') {
       state.projectiles.push(e.p);
-    } else if (e.kind === 'mine') {
-      const groundY = surfaceY(state.heights, e.x, state.width);
-      state.mines.push({ x: e.x, y: groundY, owner: e.owner, armed: false, age: 0, radius: 30, maxDamage: 60 });
-      state.events.push({ type: 'minePlaced', x: e.x, y: groundY });
-    } else if (e.kind === 'teleport') {
-      teleportTank(state, t);
     } else if (e.kind === 'shield') {
       t.shield = true;
       state.events.push({ type: 'shield', tank: t.index, x: t.x, y: t.y - 20 });
@@ -144,28 +138,6 @@ export function fire(state, { angle, power } = {}) {
   if (hasActiveProjectiles(state)) state.phase = 'resolving';
   else endTurn(state);
   return true;
-}
-
-export function teleportTank(state, tank) {
-  // sample several candidates and beam to the highest one: high ground has the
-  // best sightlines on a curved planet, low spots near the bottom corners trap
-  let best = null;
-  for (let tries = 0; tries < 40; tries++) {
-    const x = 40 + state.rng() * (state.width - 80);
-    const y = surfaceY(state.heights, x, state.width);
-    // keep away from the steep bottom corners where shots are impossible
-    if (y > 50 && y < state.height - 60 && isAreaFree(state.tanks, x, y, 20, 12, tank.index)) {
-      if (!best || y < best.y) best = { x, y };
-    }
-  }
-  if (best) {
-    state.events.push({ type: 'teleportOut', x: tank.x, y: tank.y - 14 });
-    tank.x = best.x;
-    tank.y = best.y;
-    state.events.push({ type: 'teleportIn', x: tank.x, y: tank.y - 14 });
-    return true;
-  }
-  return false;
 }
 
 function impactProjectile(state, p) {
@@ -223,30 +195,6 @@ function updateProjectiles(state, dt) {
   state.projectiles = survivors;
 }
 
-function updateMines(state, dt) {
-  const survivors = [];
-  for (const m of state.mines) {
-    m.age += dt;
-    if (!m.armed && m.age > 1.0) {
-      m.armed = true;
-      state.events.push({ type: 'mineArmed', x: m.x, y: m.y });
-    }
-    let boom = false;
-    if (m.armed) {
-      for (const t of state.tanks) {
-        if (!t.alive || t.index === m.owner) continue;
-        if (Math.hypot(t.x - m.x, t.y - TANK_HALF_H - m.y) < 18) { boom = true; break; }
-      }
-    }
-    if (boom) {
-      explode(state, m.x, m.y, m.radius, m.maxDamage);
-    } else {
-      survivors.push(m);
-    }
-  }
-  state.mines = survivors;
-}
-
 function updateFires(state) {
   const survivors = [];
   for (const f of state.fires) {
@@ -268,7 +216,7 @@ function updateFires(state) {
   state.fires = survivors;
 }
 
-// Process destroyed tanks: any destruction (bullet hit, mine, burn, or fallout)
+// Process destroyed tanks: any destruction (bullet hit, burn, or fallout)
 // eliminates the player outright — the last tank force standing wins, no respawn.
 function resolveKills(state) {
   for (const t of state.tanks) {
@@ -308,19 +256,18 @@ function endTurn(state) {
   advanceTurn(state);
 }
 
-// Main per-frame update. dt in seconds. Mines, fires, settling and fallout tick in
+// Main per-frame update. dt in seconds. Fires, settling and fallout tick in
 // every phase; projectiles only advance while resolving.
 export function update(state, dt) {
   if (state.phase === 'gameover') return;
   updateFires(state);
-  updateMines(state, dt);
   // Eliminated players' parked projectiles get their automatic allowance at the
   // start of subsequent turns, including while the live player is aiming.
   if (state.phase === 'resolving' || hasActiveProjectiles(state)) updateProjectiles(state, dt);
   settleTanks(state, 500);
   state.events.push(...checkFallout(state));
   if (state.phase === 'aim') {
-    // resolve any pending deaths (mine/burn/fallout or direct kills), then make
+    // resolve any pending deaths (burn/fallout or direct kills), then make
     // sure the current player can actually act
     resolveKills(state);
     if (checkWin(state)) return;

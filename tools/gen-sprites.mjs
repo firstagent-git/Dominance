@@ -73,13 +73,3 @@ new Img(7, 4).rect(3, 0, 4, 4, '#eceff1').rect(0, 2, 3, 1, '#ffd54a').save('proj
     .rect(2, 12 - 5 - k / 2, 6, 5, '#ffd54a')
     .save(`fire_${i}.png`);
 });
-
-// --- Mines: 8x9. Drawn at (x-4, y-9). ---
-const mine = (stem, blink) => {
-  const m = new Img(8, 9).rect(0, 5, 8, 4, '#37474f').rect(3, 2, 2, 3, stem);
-  if (blink) m.rect(3, 0, 2, 2, '#ff5252');
-  return m;
-};
-mine('#9e9e9e', false).save('mine.png');
-mine('#ff5252', false).save('mine_armed.png');
-mine('#ff5252', true).save('mine_armed_blink.png');

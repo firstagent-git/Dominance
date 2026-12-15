@@ -287,12 +287,6 @@ export function createRenderer(canvas) {
       drawSprite(frame, f.x - 5, f.y - 12);
     }
 
-    // mines: 8x9
-    for (const m of state.mines) {
-      const img = !m.armed ? SPRITES.mine : Math.sin(t * 8) > 0 ? SPRITES.mineArmedBlink : SPRITES.mineArmed;
-      drawSprite(img, m.x - 4, m.y - 9);
-    }
-
     // tanks
     for (const tank of state.tanks) if (tank.alive) drawTank(tank, g);
 

@@ -95,21 +95,6 @@ export function createAudio() {
     osc.stop(t0 + 0.06);
   }
 
-  function teleport() {
-    if (muted) return;
-    const c = ensure();
-    const t0 = c.currentTime;
-    const osc = c.createOscillator();
-    osc.type = 'sawtooth';
-    osc.frequency.setValueAtTime(200, t0);
-    osc.frequency.exponentialRampToValueAtTime(1200, t0 + 0.18);
-    const g = c.createGain();
-    env(g, t0, 0.01, 0.15, 0.2);
-    osc.connect(g).connect(c.destination);
-    osc.start(t0);
-    osc.stop(t0 + 0.22);
-  }
-
   // Longer, consonant chiptune loop in C major: 8 bars, I–V–vi–IV-style progression
   // with a soft lead melody, walking bass and a quiet chord pad. 0 = rest.
   const N = {
@@ -198,7 +183,7 @@ export function createAudio() {
   }
 
   return {
-    ensure, shoot, explosion, hit, ui, teleport,
+    ensure, shoot, explosion, hit, ui,
     startMusic, stopMusic, toggleMute,
     get muted() { return muted; },
   };

@@ -223,39 +223,6 @@ test('shield reduces incoming damage', () => {
   assert.ok(withShield < without, `shielded ${withShield} < unshielded ${without}`);
 });
 
-test('teleport costs the turn and advances play', () => {
-  const state = createGame({ playerConfigs: [{ name: 'A' }, { name: 'B' }], seed: 66 });
-  const t = state.tanks[0];
-  selectWeapon(state, 'teleport');
-  fire(state);
-  assert.equal(state.phase, 'aim'); // teleport costs the turn, no projectiles
-  assert.notEqual(state.current, 0, 'turn advanced');
-});
-
-test('mine arms and detonates near an enemy', () => {
-  const state = createGame({ playerConfigs: [{ name: 'A' }, { name: 'B' }], seed: 77 });
-  const t1 = state.tanks[1];
-  selectWeapon(state, 'mine');
-  fire(state);
-  assert.equal(state.mines.length, 1);
-  const mine = state.mines[0];
-  // move the mine owner far away (overlapping footprints would fight over the pad),
-  // then let the enemy settle and move the mine right under it, so the proximity
-  // trigger works regardless of how steep the terrain slope at the landing spot is
-  state.tanks[0].x = 80;
-  update(state, 1 / 60);
-  mine.x = t1.x;
-  mine.y = t1.y - TANK_HALF_H;
-  // let the mine arm and detonate (hazards tick in every phase)
-  let exploded = false;
-  for (let i = 0; i < 60 * 5 && !exploded; i++) {
-    update(state, 1 / 60);
-    exploded = state.mines.length === 0;
-  }
-  assert.ok(exploded, 'mine detonated');
-  assert.ok(t1.hp < TANK_HP || !t1.alive, 'enemy damaged');
-});
-
 test('chooseShot returns a legal shot at the enemy', () => {
   const state = createGame({ playerConfigs: [{ name: 'A', isCPU: true }, { name: 'B', isCPU: true }], seed: 88 });
   const tank = state.tanks[0];

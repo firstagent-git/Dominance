@@ -33,7 +33,7 @@ force standing wins. Runs in any modern browser (deployed on **GitHub Pages**) a
 | WP1 | Base game engine | Page shell, menus (player count/names/CPU), game state machine, turn rotation, HUD (weapon, angle/power, wind, timer), keyboard/mouse input, main loop |
 | WP2 | Landscape generation | Seeded procedural heightmap (value-noise hills), terrain rendering with pixel-art grass/dirt texture, sky/parallax background, circle carving for explosions, tank spawn placement |
 | WP3 | Physics & damage | Ballistic projectiles with gravity+wind, collision vs. heightmap, tank gravity/settling after terrain changes, explosion damage falloff, drowning/fall-out rules |
-| WP4 | Weapons & mechanics | Weapon roster & selection UI: Standard Shell, Grenade (bouncy), Shotgun (spread), Missile (accelerating), Bunker Buster (drills), Mine (proximity), Napalm (burn over time), Shield, Teleport, Skip turn. Balance pass |
+| WP4 | Weapons & mechanics | Weapon roster & selection UI: Standard Shell, Grenade (bouncy), Shotgun (spread), Missile (accelerating), Bunker Buster (drills), Napalm (burn over time), Shield, Skip turn. Balance pass |
 | WP5 | Graphics | Procedural pixel-art sprites: 4 tank color schemes, muzzle flash, explosion/fire/particles, crosshair, UI panels/buttons, screen shake, day palette |
 | WP6 | Sound | Web Audio engine: procedural explosion/shot/hit/UI sounds, hitmarker blips, looping chiptune music, mute toggle |
 | WP7 | Tests, CI & deployment | `node --test` unit tests for terrain carving, ballistics, damage falloff, turn rotation, win logic; GitHub Actions workflow running tests + deploying to GitHub Pages; README |

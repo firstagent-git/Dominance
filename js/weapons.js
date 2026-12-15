@@ -3,8 +3,6 @@
 // "up" (radially away from the planet center), 0/180 deg = along the surface tangent.
 // A weapon's `fire` returns a list of "launched" effects consumed by game.js:
 //   { kind: 'projectile', p: {...} }  — ballistic entity
-//   { kind: 'mine', x, y }             — placed mine
-//   { kind: 'teleport', tank, x, y }   — instant reposition (costs the turn)
 //   { kind: 'skip' }                   — end turn immediately
 //   { kind: 'shield', tank }           — defensive buff until the owner's next turn
 
@@ -16,9 +14,7 @@ export const WEAPONS = [
   { id: 'shotgun', name: 'Shotgun',      ammo: 4,  power: 0.9,  flightSpeed: null, desc: 'Three close-range pellets' },
   { id: 'missile', name: 'Missile',      ammo: 3,  power: 0.7,  flightSpeed: 0.60, desc: 'Accelerates in flight' },
   { id: 'bunker',  name: 'Bunker Buster', ammo: 2, power: 0.8,  flightSpeed: 0.25, desc: 'Drills into the ground, huge crater' },
-  { id: 'mine',    name: 'Mine',         ammo: 3,  power: 0,    flightSpeed: null, desc: 'Proximity mine, arms after a turn' },
   { id: 'napalm',  name: 'Napalm',       ammo: 2,  power: 0.75, flightSpeed: 0.25, desc: 'Scatters burning fire' },
-  { id: 'teleport', name: 'Teleport',    ammo: 6,  power: 0,    flightSpeed: null, desc: 'Beam to a random safe spot' },
   { id: 'shield',  name: 'Shield',       ammo: 3,  power: 0,    flightSpeed: null, desc: 'Blocks most damage until your next turn' },
   { id: 'skip',    name: 'Skip Turn',    ammo: 5,  power: 0,    flightSpeed: null, desc: 'Pass' },
 ];
@@ -138,16 +134,8 @@ export function fireWeapon(weapon, tank, angleDeg, power, planet = planetGeometr
     case 'bunker':
       effects.push(baseProjectile({ type: 'bunker', drill: 46, radius: 30, maxDamage: 60 }));
       break;
-    case 'mine': {
-      const dir = launchDirection(tank, angleDeg, planet);
-      effects.push({ kind: 'mine', x: tank.x + dir.x * 16, y: tank.y + dir.y * 16, owner: tank.index, armed: false });
-      break;
-    }
     case 'napalm':
       effects.push(baseProjectile({ type: 'napalm', napalm: 5, radius: 18, maxDamage: 12 }));
-      break;
-    case 'teleport':
-      effects.push({ kind: 'teleport', tank });
       break;
     case 'shield':
       effects.push({ kind: 'shield', tank });

@@ -49,6 +49,6 @@ test('shotgun pellets have unlimited distance budgets and resolve without parkin
 
 test('weapon flight-speed table matches design', () => {
   const expected = { shell: 0.35, grenade: 0.25, shotgun: null, missile: 0.60,
-    bunker: 0.25, mine: null, napalm: 0.25, teleport: null, shield: null, skip: null };
+    bunker: 0.25, napalm: 0.25, shield: null, skip: null };
   assert.deepEqual(Object.fromEntries(WEAPONS.map((w) => [w.id, w.flightSpeed])), expected);
 });
