@@ -6,6 +6,21 @@ import { createGame, fire, update, selectWeapon, advanceTurn, forceSkip, chargeP
 import { WEAPONS, getWeapon, fireWeapon, launchDirection, tankUp } from '../js/weapons.js';
 import { chooseShot } from '../js/ai.js';
 
+// The tank hull bottom is a tilted line (radial angle at the tank); after settling
+// it must sit flush on the terrain: not buried anywhere under the footprint and
+// touching the ground at the support point.
+function assertHullFlush(state, t) {
+  const g = planetGeometry(state.width, state.height);
+  const tan = Math.tan(columnAngle(t.x, g));
+  let touches = false;
+  for (let c = Math.max(0, Math.round(t.x) - 13); c <= Math.min(state.width - 1, Math.round(t.x) + 13); c++) {
+    const hullY = t.y + (c - t.x) * tan;
+    assert.ok(hullY <= state.heights[c] + 0.01, `column ${c}: hull buried (${hullY.toFixed(2)} > ${state.heights[c]})`);
+    if (Math.abs(hullY - state.heights[c]) <= 0.01) touches = true;
+  }
+  assert.ok(touches, 'hull touches the ground at the support point');
+}
+
 test('planet geometry: 1/3-sphere arc spans the world, edges at the bottom corners', () => {
   const g = planetGeometry(WORLD_W, WORLD_H);
   assert.ok(Math.abs(g.arc - (2 * Math.PI) / 3) < 1e-12, 'arc is one third of a full circle');
@@ -228,8 +243,10 @@ test('mine arms and detonates near an enemy', () => {
   fire(state);
   assert.equal(state.mines.length, 1);
   const mine = state.mines[0];
-  // put the enemy next to the mine to trigger it
-  t1.x = mine.x + 5;
+  // move the mine owner far away (overlapping footprints would fight over the pad),
+  // then put the enemy next to the mine to trigger it
+  state.tanks[0].x = 80;
+  t1.x = mine.x + 2;
   t1.y = mine.y;
   // let the mine arm and detonate (hazards tick in every phase)
   let exploded = false;
@@ -264,7 +281,7 @@ test('settleTanks drops a floating tank onto the surface (never buried, never fl
   const t = state.tanks[0];
   t.y = 100; // floating in the air
   settleTanks(state, 500);
-  assert.equal(t.y, surfaceY(state.heights, t.x, state.width), 'resting exactly on the surface line');
+  assertHullFlush(state, t);
   assert.ok(!isSolid(state.heights, state.width, t.x, t.y - 1), 'one pixel above the base is free space');
 });
 
@@ -387,12 +404,7 @@ test('a tank hit by an explosion always remains on the curved surface', () => {
   explode(state, victim.x, victim.y - TANK_HALF_H, 45, 100);
   for (let i = 0; i < 60 * 10 && state.phase !== 'gameover'; i++) update(state, 1 / 60);
   assert.ok(victim.alive);
-  assert.ok(victim.y <= surfaceY(state.heights, victim.x, state.width) + 0.001, 'never below ground');
-  assert.equal(victim.y, surfaceY(state.heights, victim.x, state.width), 'resting exactly on the surface');
-  // the whole footprint is padded to the tank's base
-  for (let x = Math.round(victim.x) - 13; x <= Math.round(victim.x) + 13; x++) {
-    assert.equal(state.heights[x], victim.y, `column ${x} padded to tank base`);
-  }
+  assertHullFlush(state, victim);
 });
 
 test('tanks spawn at least width/N apart (1/2 screen for 2p, 1/3 for 3p, 1/4 for 4p)', () => {
