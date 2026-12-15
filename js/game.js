@@ -3,7 +3,6 @@ import { WORLD_W, WORLD_H, generateTerrain, planetGeometry, placeSpawns, isAreaF
 import { stepProjectile, bounceProjectile, explode, settleTanks, checkFallout, TANK_HALF_H } from './physics.js';
 import { WEAPONS, getWeapon, fireWeapon, muzzlePosition, facingForAngle } from './weapons.js';
 
-export const START_LIVES = 3;
 export const TANK_HP = 100;
 
 export const PLAYER_COLORS = ['#ff5252', '#4fc3f7', '#9ccc65', '#ffb142'];
@@ -17,7 +16,6 @@ export function createGame({ playerConfigs, seed = 1, width = WORLD_W, height = 
     name: cfg.name || `Player ${i + 1}`,
     color: cfg.color || PLAYER_COLORS[i % PLAYER_COLORS.length],
     isCPU: !!cfg.isCPU,
-    lives: START_LIVES,
     alive: true,
     elims: 0,
   }));
@@ -277,16 +275,14 @@ function resolveKills(state) {
     if (!t.alive && !t.counted) {
       t.counted = true;
       const p = t.player;
-      p.lives = 0;
       p.alive = false;
-      state.events.push({ type: 'lifeLost', tank: t.index, player: p.index, lives: 0, x: t.x, y: t.y - 20 });
-      state.events.push({ type: 'eliminated', player: p.index, fell: !!t.fellOut });
+      state.events.push({ type: 'eliminated', player: p.index, tank: t.index, x: t.x, y: t.y - 20, fell: !!t.fellOut });
     }
   }
 }
 
 export function checkWin(state) {
-  const alivePlayers = state.players.filter((p) => p.alive && p.lives > 0);
+  const alivePlayers = state.players.filter((p) => p.alive);
   if (alivePlayers.length === 1) {
     state.winner = alivePlayers[0].index;
     state.phase = 'gameover';
