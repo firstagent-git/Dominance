@@ -11,16 +11,16 @@
 import { planetGeometry, isSolid, WORLD_W, WORLD_H } from './terrain.js';
 
 export const WEAPONS = [
-  { id: 'shell',   name: 'Shell',        ammo: Infinity, power: 1.0, desc: 'Standard explosive shell (unlimited)' },
-  { id: 'grenade', name: 'Grenade',      ammo: 5,  power: 0.85, desc: 'Bounces before exploding' },
-  { id: 'shotgun', name: 'Shotgun',      ammo: 4,  power: 0.9,  desc: 'Three close-range pellets' },
-  { id: 'missile', name: 'Missile',      ammo: 3,  power: 0.7,  desc: 'Accelerates in flight' },
-  { id: 'bunker',  name: 'Bunker Buster', ammo: 2, power: 0.8,  desc: 'Drills into the ground, huge crater' },
-  { id: 'mine',    name: 'Mine',         ammo: 3,  power: 0,    desc: 'Proximity mine, arms after a turn' },
-  { id: 'napalm',  name: 'Napalm',       ammo: 2,  power: 0.75, desc: 'Scatters burning fire' },
-  { id: 'teleport', name: 'Teleport',    ammo: 6,  power: 0,    desc: 'Beam to a random safe spot' },
-  { id: 'shield',  name: 'Shield',       ammo: 3,  power: 0,    desc: 'Blocks most damage until your next turn' },
-  { id: 'skip',    name: 'Skip Turn',    ammo: 5,  power: 0,    desc: 'Pass' },
+  { id: 'shell',   name: 'Shell',        ammo: Infinity, power: 1.0, flightSpeed: 0.35, desc: 'Standard explosive shell (unlimited)' },
+  { id: 'grenade', name: 'Grenade',      ammo: 5,  power: 0.85, flightSpeed: 0.25, desc: 'Bounces before exploding' },
+  { id: 'shotgun', name: 'Shotgun',      ammo: 4,  power: 0.9,  flightSpeed: null, desc: 'Three close-range pellets' },
+  { id: 'missile', name: 'Missile',      ammo: 3,  power: 0.7,  flightSpeed: 0.60, desc: 'Accelerates in flight' },
+  { id: 'bunker',  name: 'Bunker Buster', ammo: 2, power: 0.8,  flightSpeed: 0.25, desc: 'Drills into the ground, huge crater' },
+  { id: 'mine',    name: 'Mine',         ammo: 3,  power: 0,    flightSpeed: null, desc: 'Proximity mine, arms after a turn' },
+  { id: 'napalm',  name: 'Napalm',       ammo: 2,  power: 0.75, flightSpeed: 0.25, desc: 'Scatters burning fire' },
+  { id: 'teleport', name: 'Teleport',    ammo: 6,  power: 0,    flightSpeed: null, desc: 'Beam to a random safe spot' },
+  { id: 'shield',  name: 'Shield',       ammo: 3,  power: 0,    flightSpeed: null, desc: 'Blocks most damage until your next turn' },
+  { id: 'skip',    name: 'Skip Turn',    ammo: 5,  power: 0,    flightSpeed: null, desc: 'Pass' },
 ];
 
 export function getWeapon(id) {
@@ -84,7 +84,7 @@ export function facingForAngle(angleDeg) {
 }
 
 // Fire a weapon from a tank. angleDeg: 0 = right along the surface, 90 = straight
-// up (away from the planet center), 180 = left. Returns { effects, events }.
+// up, 180 = left. Returns { effects, events }.
 export function fireWeapon(weapon, tank, angleDeg, power, planet = planetGeometry(WORLD_W, WORLD_H), heights = null, width = WORLD_W) {
   const effects = [];
   const events = [{ type: 'shot', weapon: weapon.id, x: tank.x, y: tank.y - 12 }];
@@ -97,7 +97,7 @@ export function fireWeapon(weapon, tank, angleDeg, power, planet = planetGeometr
       kind: 'projectile',
       p: {
         x: from.x, y: from.y, vx: dir.x * speed, vy: dir.y * speed, age: 0,
-        weapon: weapon.id,
+        weapon: weapon.id, owner: tank.index, flightSpeed: weapon.flightSpeed, flightDistance: 0, parked: false,
         radius: over.radius ?? 32,
         maxDamage: over.maxDamage ?? 48,
         type: over.type ?? 'shell',
@@ -126,7 +126,7 @@ export function fireWeapon(weapon, tank, angleDeg, power, planet = planetGeometr
             x: from.x, y: from.y,
             vx: dir.x * sp,
             vy: dir.y * sp,
-            age: 0, weapon: 'shotgun', radius: 12, maxDamage: 18, type: 'shell', bounces: 0,
+            age: 0, weapon: 'shotgun', owner: tank.index, flightSpeed: null, flightDistance: 0, parked: false, radius: 12, maxDamage: 18, type: 'shell', bounces: 0,
           },
         });
       }

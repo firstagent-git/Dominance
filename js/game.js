@@ -81,6 +81,10 @@ export function advanceTurn(state) {
   if (idx <= state.current) state.round++;
   state.current = idx;
   state.turn++;
+  // Projectiles whose owners have been eliminated keep flying, one budget per turn.
+  for (const p of state.projectiles) {
+    if (!state.players[p.owner]?.alive) { p.parked = false; p.flightDistance = 0; }
+  }
   const t = state.tanks[idx];
   t.shield = false; // shield lasts until the owner's next turn
   state.phase = 'aim';
@@ -98,12 +102,21 @@ export function selectWeapon(state, weaponId) {
   return true;
 }
 
+function hasActiveProjectiles(state) { return state.projectiles.some((p) => !p.parked); }
+
+function resumeOwnedProjectiles(state, owner) {
+  for (const p of state.projectiles) {
+    if (p.owner === owner && p.parked) { p.parked = false; p.flightDistance = 0; }
+  }
+}
+
 // Fire the currently selected weapon. Returns true if the shot was taken.
 export function fire(state, { angle, power } = {}) {
   const t = currentTank(state);
   if (!t || state.phase !== 'aim') return false;
   const weapon = getWeapon(t.weapon);
   if (t.ammo[weapon.id] <= 0) return false;
+  resumeOwnedProjectiles(state, t.index);
   if (angle !== undefined) state.aim.angle = angle;
   if (power !== undefined) state.aim.power = power;
   state.aim.angle = Math.max(0, Math.min(180, state.aim.angle));
@@ -130,7 +143,7 @@ export function fire(state, { angle, power } = {}) {
       state.events.push({ type: 'skip', tank: t.index });
     }
   }
-  if (state.projectiles.length > 0) state.phase = 'resolving';
+  if (hasActiveProjectiles(state)) state.phase = 'resolving';
   else endTurn(state);
   return true;
 }
@@ -164,7 +177,7 @@ function impactProjectile(state, p) {
         p.bounces--;
         if (bounceProjectile(p, state.heights, state.width, state.height)) {
           state.events.push({ type: 'bounce', x: p.x, y: p.y });
-          return; // still flying
+          return true; // still flying after a bounce
         }
       }
       explode(state, p.x, p.y, p.radius, p.maxDamage);
@@ -182,7 +195,7 @@ function impactProjectile(state, p) {
       for (let i = 0; i < n; i++) {
         const fx = p.x + (state.rng() * 2 - 1) * 44;
         const fy = surfaceY(state.heights, fx, state.width);
-        state.fires.push({ x: fx, y: fy, until: state.turn + 3, dps: 9, owner: state.current, born: state.turn });
+        state.fires.push({ x: fx, y: fy, until: state.turn + 3, dps: 9, owner: p.owner, born: state.turn });
       }
       state.events.push({ type: 'napalm', x: p.x, y: p.y });
       break;
@@ -190,18 +203,23 @@ function impactProjectile(state, p) {
     default: // shell, pellet, missile
       explode(state, p.x, p.y, p.radius, p.maxDamage);
   }
+  return false;
 }
 
 function updateProjectiles(state, dt) {
   const survivors = [];
   for (const p of state.projectiles) {
-    const res = stepProjectile(p, state.heights, state.width, state.height, state.wind, dt);
+    if (p.parked) { survivors.push(p); continue; }
+    const remaining = p.flightSpeed == null ? Infinity : Math.max(0, p.flightSpeed * state.width - p.flightDistance);
+    const res = stepProjectile(p, state.heights, state.width, state.height, state.wind, dt, remaining);
+    p.flightDistance += res.distance || 0;
     if (!res.hit) {
+      if (res.budget) p.parked = true;
       survivors.push(p);
     } else if (res.out) {
       state.events.push({ type: 'fizzle', x: Math.max(0, Math.min(state.width - 1, p.x)), y: Math.min(state.height - 1, p.y) });
     } else {
-      impactProjectile(state, p);
+      if (impactProjectile(state, p)) survivors.push(p);
     }
   }
   state.projectiles = survivors;
@@ -324,7 +342,9 @@ export function update(state, dt) {
   if (state.phase === 'gameover') return;
   updateFires(state);
   updateMines(state, dt);
-  if (state.phase === 'resolving') updateProjectiles(state, dt);
+  // Eliminated players' parked projectiles get their automatic allowance at the
+  // start of subsequent turns, including while the live player is aiming.
+  if (state.phase === 'resolving' || hasActiveProjectiles(state)) updateProjectiles(state, dt);
   settleTanks(state, 500);
   state.events.push(...checkFallout(state));
   if (state.phase === 'aim') {
@@ -335,10 +355,12 @@ export function update(state, dt) {
     if (!currentTank(state)) advanceTurn(state);
     return;
   }
-  if (state.phase === 'resolving' && state.projectiles.length === 0) {
-    // brief settle: only end turn once tanks stopped moving
-    const moved = settleTanks(state, 500);
-    if (!moved) endTurn(state);
+  if (state.phase === 'resolving' && !hasActiveProjectiles(state)) {
+    // Apply a final settle before passing control. Terrain pads can overlap
+    // after close-range impacts, in which case settleTanks may keep reporting
+    // terrain edits without any tank movement; that must not soft-lock a turn.
+    settleTanks(state, 500);
+    endTurn(state);
   }
 }
 
@@ -364,7 +386,9 @@ export function chargePower(elapsedMs, cycleMs = 2200) {
 export function forceSkip(state) {
   if (state.phase !== 'aim') return;
   state.events.push({ type: 'skip', tank: state.current });
-  endTurn(state);
+  resumeOwnedProjectiles(state, state.current);
+  if (hasActiveProjectiles(state)) state.phase = 'resolving';
+  else endTurn(state);
 }
 
 // Drain queued events (used by renderer/audio).

@@ -255,6 +255,17 @@ export function createRenderer(canvas) {
 
     // projectiles
     for (const p of state.projectiles) {
+      if (p.parked) {
+        const owner = state.players[p.owner];
+        ctx.save();
+        ctx.globalAlpha = 0.55 + 0.35 * Math.sin(t * 7);
+        ctx.strokeStyle = owner?.color || '#ffffff';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, 8 + 2 * Math.sin(t * 7), 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      }
       if (p.type === 'missile') drawSprite(SPRITES.missile, p.x - 5, p.y - 2);
       else drawSprite(p.type === 'napalm' ? SPRITES.napalm : SPRITES.shell, p.x - 2, p.y - 2);
     }

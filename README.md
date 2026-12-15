@@ -27,8 +27,32 @@ Runs in any modern browser (deployed on **GitHub Pages**) and on **Linux**.
 2. On your turn: set the **angle** (0–180°), then **hold Space to charge** the shot —
    power swings up and down while held — and **release Space to fire** at the current
    power. (Mouse click fires immediately at the aimed power.)
-3. Explosions carve craters — bigger weapons dig bigger holes. Tanks always stay on
+3. Shots may take more than one turn to arrive. When a projectile spends its flight
+   distance budget it parks in the air; turns pass normally, and it resumes when its
+   owner fires, skips, or times out. A parked projectile is marked by a pulsing owner-color ring.
+4. Explosions carve craters — bigger weapons dig bigger holes. Tanks always stay on
    the surface. A destroyed tank respawns until its 3 lives run out.
+
+### Flight speed
+
+A projectile may travel only the listed fraction of the 960px screen width per turn.
+Once its budget is spent it remains parked (without moving during other players' turns).
+It resumes with a fresh budget when its owner next acts—including a skip or timeout—and
+continues across turns until it hits terrain or leaves the world. Shotgun pellets are
+instant. Mines, teleport, shield, and skip are instant effects rather than traveling shots.
+
+| Weapon | Flight per turn |
+|---|---:|
+| Shell | 35% of screen width |
+| Grenade | 25% |
+| Shotgun | Instant |
+| Missile | 60% |
+| Bunker Buster | 25% |
+| Mine | Instant |
+| Napalm | 25% |
+| Teleport | Instant |
+| Shield | Instant |
+| Skip Turn | Instant |
 
 ### Controls
 
