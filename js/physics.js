@@ -20,7 +20,7 @@ const MAX_AGE = 10; // seconds of flight before the shell fizzles out
 // Step a projectile by dt. Gravity accelerates it toward the planet center.
 // Returns {hit, x, y} — hit=true when it touched solid terrain or left the world.
 // Mutates p.x/p.y/p.vx/p.vy.
-export function stepProjectile(p, heights, width, height, wind, dt) {
+export function stepProjectile(p, heights, width, height, wind, dt, distanceLimit = Infinity) {
   const g = planetGeometry(width, height);
   p.vx += wind * dt * 6; // wind acceleration, scaled down (screen-horizontal)
   if (p.accel) {
@@ -31,6 +31,7 @@ export function stepProjectile(p, heights, width, height, wind, dt) {
   // sub-step to avoid tunneling through thin terrain
   const steps = Math.max(1, Math.ceil((Math.hypot(p.vx, p.vy) * dt) / 4));
   const sdt = dt / steps;
+  let travelled = 0;
   for (let i = 0; i < steps; i++) {
     // radial gravity: toward the sphere center, magnitude ~GRAVITY at the surface
     const dx = g.cx - p.x;
@@ -38,19 +39,32 @@ export function stepProjectile(p, heights, width, height, wind, dt) {
     const dist = Math.hypot(dx, dy) || 1;
     p.vx += (GRAVITY * dx / dist) * sdt;
     p.vy += (GRAVITY * dy / dist) * sdt;
-    p.x += p.vx * sdt;
-    p.y += p.vy * sdt;
+    const mx = p.vx * sdt;
+    const my = p.vy * sdt;
+    const move = Math.hypot(mx, my);
+    const remaining = distanceLimit - travelled;
+    if (move > remaining && remaining >= 0) {
+      const fraction = move ? remaining / move : 0;
+      p.x += mx * fraction;
+      p.y += my * fraction;
+      p.age += sdt * fraction;
+      travelled += remaining;
+      return { hit: false, budget: true, distance: travelled, x: p.x, y: p.y };
+    }
+    p.x += mx;
+    p.y += my;
     p.age += sdt;
+    travelled += move;
     // escaping into space: moving outward and already far above the surface
     const radialV = (p.vx * -dx + p.vy * -dy) / dist; // outward component
     if (p.x < 0 || p.x >= width || p.y >= height + 60 || p.y < -2 * height || dist > g.R * ESCAPE_FACTOR || (radialV > 0 && dist > g.R * ESCAPE_ORBIT) || p.age > MAX_AGE) {
-      return { hit: true, x: p.x, y: p.y, out: true };
+      return { hit: true, x: p.x, y: p.y, out: true, distance: travelled };
     }
     if (isSolid(heights, width, p.x, p.y)) {
-      return { hit: true, x: p.x, y: p.y, out: false };
+      return { hit: true, x: p.x, y: p.y, out: false, distance: travelled };
     }
   }
-  return { hit: false, x: p.x, y: p.y };
+  return { hit: false, x: p.x, y: p.y, distance: travelled };
 }
 
 // Bounce a projectile off the planet surface (for grenades): reflect the velocity
