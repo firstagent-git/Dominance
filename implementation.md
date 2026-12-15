@@ -20,8 +20,7 @@ Up to **4 players** (local hot-seat, plus optional simple CPU opponents) battle 
   `game.js`) so the rules engine is unit-testable in Node.
 - **Multiplayer:** local hot-seat for 2–4 humans on one keyboard; each human slot can
   optionally be a CPU player (simple ballistic-solver AI) so the game is playable solo.
-- **Turn structure:** aim (angle + power + weapon) → fire → resolve physics/explosions →
-  next player. Optional wind shown in HUD.
+- **Turn structure:** aim (angle + power + weapon) → fire → resolve until each active projectile spends its per-turn distance budget or impacts → next player; parked projectiles resume on their owner's next action. Optional wind shown in HUD.
 - **Lives:** each player has 3 lives. A destroyed tank respawns at a random free spot;
   at 0 lives the player is eliminated. Last player with lives wins (draw on mutual kill).
 - **GitHub Pages:** enabled via a `deploy-pages.yml` GitHub Actions workflow
@@ -38,6 +37,7 @@ Up to **4 players** (local hot-seat, plus optional simple CPU opponents) battle 
 | WP5 | Graphics | Procedural pixel-art sprites: 4 tank color schemes, muzzle flash, explosion/fire/particles, crosshair, UI panels/buttons, screen shake, day palette |
 | WP6 | Sound | Web Audio engine: procedural explosion/shot/hit/UI sounds, hitmarker blips, looping chiptune music, mute toggle |
 | WP7 | Tests, CI & deployment | `node --test` unit tests for terrain carving, ballistics, damage falloff, turn rotation, lives/win logic; GitHub Actions workflow running tests + deploying to GitHub Pages; README |
+| WP8 | Multi-turn projectile flight | Per-weapon distance budgets; parked projectiles resume on owner action; owner-colored parked indicator; multi-turn flight tests/docs |
 
 ## File layout
 ```
@@ -63,4 +63,5 @@ README.md             how to run locally (Linux) and on GitHub Pages
 - [ ] Game runs in the browser with 1–4 players (human or CPU), 3 lives each, turn-based artillery combat on generated hilly destructible terrain
 - [ ] Unit tests pass (`node --test tests/`)
 - [ ] CI workflow green and site live on GitHub Pages
-- [ ] README documents local Linux run instructions
+- [ ] README documents local Linux run instructions and projectile flight speeds
+- [ ] Flight-speed tests cover parking, persistence on other turns, owner resumption, instant weapons, and the speed table
