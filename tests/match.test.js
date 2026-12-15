@@ -40,6 +40,6 @@ test('CPU vs CPU matches terminate with a winner or draw', () => {
 test('4-player CPU free-for-all terminates', () => {
   const { state, turns } = playMatch(2024, 4, 1500);
   assert.equal(state.phase, 'gameover', `4p game over after ${turns} turns`);
-  const alive = state.players.filter((p) => p.alive && p.lives > 0);
+  const alive = state.players.filter((p) => p.alive);
   assert.ok(alive.length <= 1, 'at most one survivor');
 });

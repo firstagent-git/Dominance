@@ -137,7 +137,6 @@ html, body {
   font-size: 14px;
   text-shadow: 2px 2px 0 rgba(0, 0, 0, 0.7);
 }
-#hud-lives { letter-spacing: 2px; font-size: 16px; }
 #hud-aim { min-width: 150px; }
 #hud-weapon { min-width: 170px; color: #ffd54a; }
 #btn-fire { margin-left: auto; }

@@ -1,5 +1,5 @@
 // Bootstrap: menus, HUD, main loop, CPU turns, event wiring.
-import { createGame, update, fire, selectWeapon, drainEvents, currentTank, forceSkip, chargePower, flipFacing, PLAYER_COLORS, START_LIVES } from './game.js';
+import { createGame, update, fire, selectWeapon, drainEvents, currentTank, forceSkip, chargePower, flipFacing, PLAYER_COLORS } from './game.js';
 import { WEAPONS, getWeapon, aimAngleAt } from './weapons.js';
 import { chooseShot } from './ai.js';
 import { createRenderer } from './render.js';
@@ -164,9 +164,6 @@ function refreshHud() {
   const windAbs = Math.abs(state.wind);
   el('hud-wind').textContent = `Wind: ${state.wind === 0 ? '—' : state.wind > 0 ? `→ ${windAbs}` : `← ${windAbs}`}`;
   el('hud-timer').textContent = `⏱ ${Math.ceil(turnTimeLeft)}s`;
-  el('hud-lives').textContent = state.players
-    .map((pl) => `${pl.alive ? '❤'.repeat(Math.max(0, pl.lives)) : '💀'} `)
-    .join(' ');
   el('hud-aim').textContent = t ? `Angle ${Math.round(state.aim.angle)}° · Power ${Math.round(state.aim.power)}${charging ? ' (charging…)' : ''}` : '';
   const w = t ? getWeapon(t.weapon) : null;
   el('hud-weapon').textContent = w ? `${w.name} ${w.ammo === Infinity ? '' : `(${t.ammo[w.id]})`}` : '';
@@ -188,7 +185,6 @@ function handleEvents(events) {
       case 'teleportOut': case 'teleportIn': audio.teleport(); renderer.spawnSparks(e.x, e.y, '#4fc3f7', 14); break;
       case 'bounce': renderer.spawnSparks(e.x, e.y, '#cfd8dc', 4); break;
       case 'shield': audio.ui(); break;
-      case 'respawn': renderer.spawnSparks(e.x, e.y - 10, '#69f0ae', 12); break;
       case 'gameover': showGameOver(e); break;
     }
   }
