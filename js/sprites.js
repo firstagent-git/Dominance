@@ -69,31 +69,19 @@ export function makeTankSprite(base) {
   return c;
 }
 
-// Terrain texture tile (16x16): grass lip on top, dirt below with speckles.
-export function makeGroundTile(seed = 1) {
-  const c = makeCanvas(16, 16);
-  const g = c.getContext('2d');
-  let s = seed >>> 0;
-  const rnd = () => {
-    s = (s * 1664525 + 1013904223) >>> 0;
-    return s / 4294967296;
-  };
-  g.fillStyle = '#7a5230';
-  g.fillRect(0, 0, 16, 16);
-  for (let i = 0; i < 40; i++) {
-    g.fillStyle = rnd() < 0.5 ? '#6b4526' : '#8a5f3a';
-    g.fillRect(Math.floor(rnd() * 16), 4 + Math.floor(rnd() * 12), 2, 2);
-  }
-  // grass
-  g.fillStyle = '#4caf50';
-  g.fillRect(0, 0, 16, 4);
-  g.fillStyle = '#66bb6a';
-  g.fillRect(0, 0, 16, 2);
-  for (let i = 0; i < 10; i++) {
-    g.fillStyle = rnd() < 0.5 ? '#388e3c' : '#81c784';
-    g.fillRect(Math.floor(rnd() * 15), Math.floor(rnd() * 3), 1, 2);
-  }
-  return c;
+// Planet interior strata by depth below the surface (px), cutaway-diagram style:
+// thin rocky crust, orange upper mantle, thick dark-brown lower mantle, and a deep
+// orange-red inner core. `dark`/`light` are speckle variants used by the renderer.
+export const STRATA = [
+  { max: 6, base: '#a08b72', dark: '#8a7660', light: '#c0b09a' }, // crust
+  { max: 55, base: '#d97a3a', dark: '#c4652c', light: '#e8935a' }, // upper mantle
+  { max: 220, base: '#6d4a2f', dark: '#5a3a24', light: '#7f5a3a' }, // lower mantle
+  { max: Infinity, base: '#e0512a', dark: '#c23f1f', light: '#f26b3d' }, // inner core
+];
+
+export function strataBand(depth) {
+  for (const band of STRATA) if (depth < band.max) return band;
+  return STRATA[STRATA.length - 1];
 }
 
 // Pixel cloud
