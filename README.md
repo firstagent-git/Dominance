@@ -39,7 +39,7 @@ A projectile may travel only the listed fraction of the 960px screen width per t
 Once its budget is spent it remains parked (without moving during other players' turns).
 It resumes with a fresh budget when its owner next acts—including a skip or timeout—and
 continues across turns until it hits terrain or leaves the world. Shotgun pellets are
-instant. Mines, teleport, shield, and skip are instant effects rather than traveling shots.
+instant. Shield and skip are instant effects rather than traveling shots.
 
 | Weapon | Flight per turn |
 |---|---:|
@@ -48,9 +48,7 @@ instant. Mines, teleport, shield, and skip are instant effects rather than trave
 | Shotgun | Instant |
 | Missile | 60% |
 | Bunker Buster | 25% |
-| Mine | Instant |
 | Napalm | 25% |
-| Teleport | Instant |
 | Shield | Instant |
 | Skip Turn | Instant |
 
@@ -69,7 +67,7 @@ instant. Mines, teleport, shield, and skip are instant effects rather than trave
 
 ### Weapons
 
-Shell (unlimited) · Grenade (5) · Shotgun (4) · Missile (3) · Bunker Buster (2) · Mine (3) · Napalm (2) · Teleport (2) · Shield (3) · Skip (5)
+Shell (unlimited) · Grenade (5) · Shotgun (4) · Missile (3) · Bunker Buster (2) · Napalm (2) · Shield (3) · Skip (5)
 
 ## Development
 

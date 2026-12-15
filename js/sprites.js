@@ -1,4 +1,4 @@
-// Sprites. Moveable sprites (tanks, projectiles, fire, mines) are PNG files in
+// Sprites. Moveable sprites (tanks, projectiles, fire) are PNG files in
 // assets/sprites/ (generate them with `node tools/gen-sprites.mjs`).
 // Background/UI art (ground, clouds, icons) is still drawn procedurally.
 
@@ -25,9 +25,6 @@ export const SPRITES = {
   napalm: loadImage('proj_napalm'),
   missile: loadImage('proj_missile'),
   fire: [loadImage('fire_0'), loadImage('fire_1'), loadImage('fire_2')],
-  mine: loadImage('mine'),
-  mineArmed: loadImage('mine_armed'),
-  mineArmedBlink: loadImage('mine_armed_blink'),
 };
 
 // Grey levels in tank_body.png -> shade factor applied to the player colour.
@@ -124,15 +121,9 @@ export function makeWeaponIcon(id) {
     case 'bunker':
       g.fillRect(5, 2, 4, 10); g.fillRect(3, 1, 8, 2); g.fillRect(4, 12, 6, 2);
       break;
-    case 'mine':
-      g.fillRect(3, 7, 8, 5); g.fillRect(6, 4, 2, 3); g.fillRect(2, 6, 10, 1);
-      break;
     case 'napalm':
       g.fillRect(5, 2, 4, 10);
       g.fillStyle = '#ff8f00'; g.fillRect(4, 3, 6, 4); g.fillStyle = '#ffd54a'; g.fillRect(5, 4, 4, 2);
-      break;
-    case 'teleport':
-      g.fillRect(2, 2, 3, 10); g.fillRect(9, 2, 3, 10); g.fillRect(5, 6, 4, 2);
       break;
     case 'shield':
       g.fillRect(3, 2, 8, 2); g.fillRect(2, 4, 10, 7); g.fillRect(3, 11, 8, 2);
