@@ -1,5 +1,5 @@
 // Canvas renderer for the planet world. Visual only — all rules live in game.js.
-import { surfaceY, planetGeometry, makeRng, WORLD_W, WORLD_H } from './terrain.js';
+import { surfaceY, planetGeometry, makeRng, columnAngle, WORLD_W, WORLD_H } from './terrain.js';
 import { TANK_HALF_H } from './physics.js';
 import { muzzlePosition, launchDirection, tankUp } from './weapons.js';
 import { makeTankSprite, makeGroundTile, makeCloud, SPRITES, isReady } from './sprites.js';
@@ -143,7 +143,7 @@ export function createRenderer(canvas) {
     if (!sprite) return;
     const w = sprite.width, h = sprite.height;
     const up = tankUp(t, g);
-    const tilt = Math.atan2(t.x - g.cx, g.cy - t.y); // surface angle from vertical
+    const tilt = columnAngle(t.x, g); // surface angle from vertical (matches the settle pad)
     ctx.save();
     ctx.translate(Math.round(t.x), Math.round(t.y));
     ctx.rotate(tilt);

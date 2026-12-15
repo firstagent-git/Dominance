@@ -1,7 +1,7 @@
 // Pure physics & damage model for a planet world. No DOM — unit-testable in Node.
 // Gravity always points toward the center of the planet sphere, so projectiles
 // follow curved ballistic arcs around the planet, not straight-down parabolas.
-import { surfaceY, isSolid, carveCircle, clampX, planetGeometry } from './terrain.js';
+import { surfaceY, isSolid, carveCircle, clampX, planetGeometry, columnAngle } from './terrain.js';
 
 export const GRAVITY = 340; // px/s^2 at the surface, directed at the planet center
 export const TANK_HALF_W = 13;
@@ -110,21 +110,29 @@ export function explode(state, cx, cy, radius, maxDamage, { carve = true } = {})
   return events;
 }
 
-// Highest ground point (smallest y) under a tank footprint centered at column x.
+// Resting base height for a tank at column x. The hull bottom is tilted by the
+// radial angle at the tank, so the base rests where that hull line first touches
+// the terrain: min over footprint columns of heights[c] - (c - x) * tan(tilt).
+// This keeps the tilted hull tangent to the surface on slopes instead of digging
+// one corner into the ground.
 function restYAt(state, x) {
+  const g = state.planet || planetGeometry(state.width, state.height);
+  const tan = Math.tan(columnAngle(x, g)); // y-independent: matches the hull tilt, stable across ticks
   const x0 = clampX(x - TANK_HALF_W, state.width);
   const x1 = clampX(x + TANK_HALF_W, state.width);
-  let restY = -Infinity;
-  for (let c = x0; c <= x1; c++) restY = Math.max(restY, state.heights[c]);
+  let restY = Infinity;
+  for (let c = x0; c <= x1; c++) restY = Math.min(restY, state.heights[c] - (c - x) * tan);
   return restY;
 }
 
 // Let tanks fall/settle onto the (possibly carved) surface. Falling follows the
 // planet's gravity: an unsupported tank moves along its own radial line TOWARD
-// THE SPHERE CENTER (not straight down) until its footprint touches the ground,
-// at most `maxFall` px per call. A small pad is raised beneath a landed tank so it
-// never ends up buried or floating. If the ground under a tank is dug away
-// completely, it falls out of the world and checkFallout eliminates it.
+// THE SPHERE CENTER (not straight down) until its hull touches the ground, at
+// most `maxFall` px per call. The tank rests where its radially tilted hull line
+// first touches the terrain, and a pad is shaped along that hull line so it sits
+// flush on slopes — no corner buried in the ground, no corner floating. If the
+// ground under a tank is dug away completely, it falls out of the world and
+// checkFallout eliminates it.
 // Returns true if any tank moved (or terrain was adjusted).
 export function settleTanks(state, maxFall = 400) {
   const g = planetGeometry(state.width, state.height);
@@ -160,17 +168,20 @@ export function settleTanks(state, maxFall = 400) {
         }
       }
       moved = true;
-    } else if (t.y > restY) {
-      t.y = restY; // snap up — never below the surface
+    } else if (t.y > restY + 0.5) {
+      t.y = restY; // snap up when genuinely buried (0.5px tolerance avoids float jitter)
       moved = true;
     }
     if (!landed) continue; // still in the air (or falling out of the world)
-    // raise a flat pad under the tank so the whole footprint is at the tank's base
+    // shape a pad under the tank along the tilted hull line (same tilt the
+    // renderer uses), so the tank sits flush with the ground on slopes
+    const tanTilt = Math.tan(columnAngle(t.x, g));
     const x0 = clampX(t.x - TANK_HALF_W, state.width);
     const x1 = clampX(t.x + TANK_HALF_W, state.width);
     for (let x = x0; x <= x1; x++) {
-      if (state.heights[x] < t.y) {
-        state.heights[x] = t.y;
+      const padY = t.y + (x - t.x) * tanTilt;
+      if (state.heights[x] !== padY) {
+        state.heights[x] = padY;
         state.terrainChanged = true;
         moved = true;
       }
