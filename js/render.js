@@ -2,14 +2,13 @@
 import { surfaceY, planetGeometry, makeRng, columnAngle, WORLD_W, WORLD_H } from './terrain.js';
 import { TANK_HALF_H } from './physics.js';
 import { muzzlePosition, launchDirection, tankUp } from './weapons.js';
-import { makeTankSprite, makeGroundTile, makeCloud, SPRITES, isReady } from './sprites.js';
+import { makeTankSprite, makeCloud, STRATA, strataBand, SPRITES, isReady } from './sprites.js';
 
 export function createRenderer(canvas) {
   const ctx = canvas.getContext('2d');
   ctx.imageSmoothingEnabled = false;
 
   const tankSprites = new Map();
-  const groundTile = makeGroundTile(7);
   const cloud = makeCloud();
   const rng = makeRng(1234);
   // fixed star field for the space background
@@ -42,11 +41,41 @@ export function createRenderer(canvas) {
   function redrawTerrain(heights, g) {
     const c = terrainCanvas.getContext('2d');
     c.clearRect(0, 0, WORLD_W, WORLD_H);
-    const pattern = c.createPattern(groundTile, 'repeat');
+    // elevation range, to give the highest peaks a pale rock/snow cap
+    let minY = Infinity, maxY = -Infinity;
     for (let x = 0; x < WORLD_W; x++) {
-      const y = heights[x];
-      c.fillStyle = pattern;
-      c.fillRect(x, y, 1, WORLD_H - y);
+      if (heights[x] < minY) minY = heights[x];
+      if (heights[x] > maxY) maxY = heights[x];
+    }
+    const snowLine = minY + (maxY - minY) * 0.15;
+    // fill each column with interior strata by depth below the surface, so the
+    // layers follow the planet's curve like a cutaway diagram
+    for (let x = 0; x < WORLD_W; x++) {
+      const y0 = heights[x];
+      let depth = 0;
+      for (const band of STRATA) {
+        const start = y0 + depth;
+        const end = Math.min(WORLD_H, y0 + band.max);
+        if (end > start) {
+          c.fillStyle = band.base;
+          c.fillRect(x, start, 1, end - start);
+          if (depth > 0) { // darker seam at each layer boundary
+            c.fillStyle = band.dark;
+            c.fillRect(x, start, 1, 1);
+          }
+        }
+        depth = band.max;
+        if (y0 + depth >= WORLD_H) break;
+      }
+    }
+    // speckle texture inside the planet body
+    const srng = makeRng(7);
+    for (let i = 0; i < 2400; i++) {
+      const x = Math.floor(srng() * WORLD_W);
+      const depth = Math.floor(srng() * (WORLD_H - heights[x]));
+      const band = strataBand(depth);
+      c.fillStyle = srng() < 0.5 ? band.dark : band.light;
+      c.fillRect(x, heights[x] + depth, srng() < 0.25 ? 2 : 1, 1);
     }
     // shade the planet body: darker toward the sphere center (downward on screen)
     const shade = c.createLinearGradient(0, 0, 0, WORLD_H);
@@ -54,14 +83,15 @@ export function createRenderer(canvas) {
     shade.addColorStop(1, 'rgba(10,6,20,0.55)');
     c.fillStyle = shade;
     c.fillRect(0, 0, WORLD_W, WORLD_H);
-    // bright rim along the curved surface for definition
-    c.fillStyle = 'rgba(220,255,220,0.35)';
+    // bright rocky rim along the curved surface; pale cap on the highest peaks
     for (let x = 0; x < WORLD_W; x++) {
-      c.fillRect(x, heights[x], 1, 2);
+      const peak = heights[x] <= snowLine;
+      c.fillStyle = peak ? 'rgba(232,226,212,0.9)' : 'rgba(214,196,168,0.55)';
+      c.fillRect(x, heights[x], 1, peak ? 3 : 2);
     }
     c.fillStyle = 'rgba(0,0,0,0.3)';
     for (let x = 0; x < WORLD_W; x++) {
-      c.fillRect(x, heights[x] + 2, 1, 1);
+      c.fillRect(x, heights[x] + 3, 1, 1);
     }
     terrainDirty = false;
   }
