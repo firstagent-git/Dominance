@@ -57,15 +57,26 @@ function makeNoise1D(seed, cellSize) {
   };
 }
 
+// Ridged variant of the value noise: folds smooth noise into sharp crests, so the
+// terrain reads as mountain ridges instead of rounded hills.
+function makeRidgedNoise1D(seed, cellSize) {
+  const n = makeNoise1D(seed, cellSize);
+  return (x) => {
+    const v = n(x);
+    return 1 - Math.abs(2 * v - 1);
+  };
+}
+
 // Generate the planet surface: the base sphere arc plus seeded mountain ranges
 // added radially on top of it (positive elevation = outward = mountain).
 export function generateTerrain(seed, width = WORLD_W, height = WORLD_H) {
   const rng = makeRng(seed);
   const g = planetGeometry(width, height);
-  const n1 = makeNoise1D(seed ^ 0x9e3779b9, 220); // big mountain ranges
-  const n2 = makeNoise1D(seed ^ 0x85ebca6b, 90); // medium bumps
-  const n3 = makeNoise1D(seed ^ 0xc2b2ae35, 34); // small detail
-  const amp = height * 0.2975; // mountains, 1.75x the original base amplitude
+  const n1 = makeRidgedNoise1D(seed ^ 0x9e3779b9, 220); // big ridges
+  const n2 = makeRidgedNoise1D(seed ^ 0x85ebca6b, 90); // medium peaks
+  const n3 = makeRidgedNoise1D(seed ^ 0xc2b2ae35, 34); // crags
+  const n4 = makeRidgedNoise1D(seed ^ 0x27d4eb2f, 14); // fine detail
+  const amp = height * 0.31; // mountain amplitude on top of the base arc
   const heights = new Array(width);
   const phase1 = rng() * 1000;
   const phase2 = rng() * 1000;
@@ -74,7 +85,8 @@ export function generateTerrain(seed, width = WORLD_W, height = WORLD_H) {
     const e =
       (n1(x + phase1) - 0.5) * amp +
       (n2(x + phase2) - 0.5) * amp * 0.45 +
-      (n3(x) - 0.5) * amp * 0.18;
+      (n3(x) - 0.5) * amp * 0.18 +
+      (n4(x) - 0.5) * amp * 0.08;
     const r = g.R + e; // surface radius at this angle
     const y = g.cy - r * Math.cos(phi);
     heights[x] = Math.max(40, Math.min(height, y)); // edges may reach the bottom corners
