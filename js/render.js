@@ -58,7 +58,7 @@ export function createRenderer(canvas) {
       let depth = 0;
       for (const band of STRATA) {
         const rb = g.R - band.max; // inner radius of this band
-        const disc = rb * rb - dx * dx;
+        const disc = rb > 0 ? rb * rb - dx * dx : -1;
         // y where the circle of radius rb crosses this column (past screen bottom if none)
         const yEnd = disc > 0 ? g.cy - Math.sqrt(disc) : WORLD_H + 1;
         const end = Math.min(WORLD_H, Math.max(yStart, yEnd));
