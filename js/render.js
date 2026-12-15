@@ -48,34 +48,43 @@ export function createRenderer(canvas) {
       if (heights[x] > maxY) maxY = heights[x];
     }
     const snowLine = minY + (maxY - minY) * 0.15;
-    // fill each column with interior strata by depth below the surface, so the
-    // layers follow the planet's curve like a cutaway diagram
+    // fill each column with interior strata by RADIAL depth below the base sphere
+    // (g.R minus distance from the planet center), so the layer boundaries are
+    // concentric circles around the planet center like a real cutaway diagram
     for (let x = 0; x < WORLD_W; x++) {
       const y0 = heights[x];
+      const dx = x - g.cx;
+      let yStart = y0;
       let depth = 0;
       for (const band of STRATA) {
-        const start = y0 + depth;
-        const end = Math.min(WORLD_H, y0 + band.max);
-        if (end > start) {
+        const rb = g.R - band.max; // inner radius of this band
+        const disc = rb * rb - dx * dx;
+        // y where the circle of radius rb crosses this column (past screen bottom if none)
+        const yEnd = disc > 0 ? g.cy - Math.sqrt(disc) : WORLD_H + 1;
+        const end = Math.min(WORLD_H, Math.max(yStart, yEnd));
+        if (end > yStart) {
           c.fillStyle = band.base;
-          c.fillRect(x, start, 1, end - start);
+          c.fillRect(x, Math.round(yStart), 1, Math.round(end - yStart));
           if (depth > 0) { // darker seam at each layer boundary
             c.fillStyle = band.dark;
-            c.fillRect(x, start, 1, 1);
+            c.fillRect(x, Math.round(yStart), 1, 1);
           }
         }
+        yStart = Math.max(yStart, yEnd);
         depth = band.max;
-        if (y0 + depth >= WORLD_H) break;
+        if (yStart >= WORLD_H) break;
       }
     }
     // speckle texture inside the planet body
     const srng = makeRng(7);
     for (let i = 0; i < 2400; i++) {
       const x = Math.floor(srng() * WORLD_W);
-      const depth = Math.floor(srng() * (WORLD_H - heights[x]));
+      const y = heights[x] + Math.floor(srng() * (WORLD_H - heights[x]));
+      const dx = x - g.cx;
+      const depth = g.R - Math.hypot(dx, g.cy - y);
       const band = strataBand(depth);
       c.fillStyle = srng() < 0.5 ? band.dark : band.light;
-      c.fillRect(x, heights[x] + depth, srng() < 0.25 ? 2 : 1, 1);
+      c.fillRect(x, y, srng() < 0.25 ? 2 : 1, 1);
     }
     // shade the planet body: darker toward the sphere center (downward on screen)
     const shade = c.createLinearGradient(0, 0, 0, WORLD_H);
@@ -255,17 +264,6 @@ export function createRenderer(canvas) {
 
     // projectiles
     for (const p of state.projectiles) {
-      if (p.parked) {
-        const owner = state.players[p.owner];
-        ctx.save();
-        ctx.globalAlpha = 0.55 + 0.35 * Math.sin(t * 7);
-        ctx.strokeStyle = owner?.color || '#ffffff';
-        ctx.lineWidth = 2;
-        ctx.beginPath();
-        ctx.arc(p.x, p.y, 8 + 2 * Math.sin(t * 7), 0, Math.PI * 2);
-        ctx.stroke();
-        ctx.restore();
-      }
       if (p.type === 'missile') drawSprite(SPRITES.missile, p.x - 5, p.y - 2);
       else drawSprite(p.type === 'napalm' ? SPRITES.napalm : SPRITES.shell, p.x - 2, p.y - 2);
     }
