@@ -41,13 +41,6 @@ export function createRenderer(canvas) {
   function redrawTerrain(heights, g) {
     const c = terrainCanvas.getContext('2d');
     c.clearRect(0, 0, WORLD_W, WORLD_H);
-    // elevation range, to give the highest peaks a pale rock/snow cap
-    let minY = Infinity, maxY = -Infinity;
-    for (let x = 0; x < WORLD_W; x++) {
-      if (heights[x] < minY) minY = heights[x];
-      if (heights[x] > maxY) maxY = heights[x];
-    }
-    const snowLine = minY + (maxY - minY) * 0.15;
     // fill each column with interior strata by RADIAL depth below the base sphere
     // (g.R minus distance from the planet center), so the layer boundaries are
     // concentric circles around the planet center like a real cutaway diagram
@@ -92,16 +85,57 @@ export function createRenderer(canvas) {
     shade.addColorStop(1, 'rgba(10,6,20,0.55)');
     c.fillStyle = shade;
     c.fillRect(0, 0, WORLD_W, WORLD_H);
-    // bright rocky rim along the curved surface; pale cap on the highest peaks
+    // ---- surface skin: grass / rock / snow by radial elevation ----
+    // elevation = distance above the base sphere, so it works across the whole curve
+    const elev = new Float32Array(WORLD_W);
+    let eMin = Infinity, eMax = -Infinity;
     for (let x = 0; x < WORLD_W; x++) {
-      const peak = heights[x] <= snowLine;
-      c.fillStyle = peak ? 'rgba(232,226,212,0.9)' : 'rgba(214,196,168,0.55)';
-      c.fillRect(x, heights[x], 1, peak ? 3 : 2);
+      elev[x] = Math.hypot(x - g.cx, g.cy - heights[x]) - g.R;
+      if (elev[x] < eMin) eMin = elev[x];
+      if (elev[x] > eMax) eMax = elev[x];
     }
-    c.fillStyle = 'rgba(0,0,0,0.3)';
+    const span = Math.max(1, eMax - eMin);
+    const SNOW_T = 0.80;  // top 20% of the elevation range is snow
+    const ROCK_T = 0.66;  // band of bare rock below the snow line
+    const GRASS = ['#5fb53f', '#4fa336', '#3f8f2e', '#357a28']; // low -> high
+    const srf = makeRng(99);
     for (let x = 0; x < WORLD_W; x++) {
-      c.fillRect(x, heights[x] + 3, 1, 1);
+      const y = heights[x];
+      if (y >= WORLD_H) continue;
+      const t = (elev[x] - eMin) / span;
+      const jitter = (srf() - 0.5) * 0.06;            // dithered zone borders
+      const slope = Math.abs((heights[Math.min(WORLD_W - 1, x + 1)] ?? y) - (heights[Math.max(0, x - 1)] ?? y)) / 2;
+      const steep = slope > 2.2;                       // cliffs show bare rock
+      if (t + jitter > SNOW_T) {
+        c.fillStyle = '#f4f7fb';
+        c.fillRect(x, y, 1, 4 + Math.round(srf() * 2));
+        c.fillStyle = '#c9d6e3';                       // bluish snow shadow
+        c.fillRect(x, y + 5, 1, 1);
+      } else if (t + jitter > ROCK_T || steep) {
+        c.fillStyle = srf() < 0.5 ? '#8d8a86' : '#7b7874';
+        c.fillRect(x, y, 1, 3);
+        if (t + jitter > SNOW_T - 0.07 && srf() < 0.35) { // frost speckles near snow line
+          c.fillStyle = '#e6edf3';
+          c.fillRect(x, y, 1, 1);
+        }
+      } else {
+        const gi = Math.min(GRASS.length - 1, Math.floor((t / ROCK_T) * GRASS.length));
+        const thick = 4 + Math.round(srf() * 3);
+        c.fillStyle = GRASS[gi];
+        c.fillRect(x, y, 1, thick);
+        c.fillStyle = '#9be36a';                       // sunlit grass tips
+        c.fillRect(x, y, 1, 1);
+        if (srf() < 0.25) {                            // occasional darker tuft
+          c.fillStyle = '#2e6b22';
+          c.fillRect(x, y + 1 + Math.floor(srf() * 3), 1, 1);
+        }
+        c.fillStyle = '#6b4a2b';                       // soil under the turf
+        c.fillRect(x, y + thick, 1, 2);
+      }
     }
+    // soft shadow line under the skin
+    c.fillStyle = 'rgba(0,0,0,0.25)';
+    for (let x = 0; x < WORLD_W; x++) c.fillRect(x, heights[x] + 8, 1, 1);
     terrainDirty = false;
   }
 
