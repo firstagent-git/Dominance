@@ -182,7 +182,6 @@ function handleEvents(events) {
       case 'shot': audio.shoot(); break;
       case 'damage': audio.hit(); renderer.spawnSparks(e.x, e.y, '#ffd54a', 6); break;
       case 'kill': renderer.spawnExplosion(e.x, e.y, 26); break;
-      case 'teleportOut': case 'teleportIn': audio.teleport(); renderer.spawnSparks(e.x, e.y, '#4fc3f7', 14); break;
       case 'bounce': renderer.spawnSparks(e.x, e.y, '#cfd8dc', 4); break;
       case 'shield': audio.ui(); break;
       case 'gameover': showGameOver(e); break;
