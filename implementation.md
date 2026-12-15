@@ -3,9 +3,9 @@
 ## Vision
 A modern, pixel-art, turn-based artillery game inspired by the DOS classic *Tank Wars*.
 Up to **4 players** (local hot-seat, plus optional simple CPU opponents) battle on a
-**procedurally generated hilly landscape** with **destructible terrain**. Each player has
-**3 lives**; the last tank force standing wins. Runs in any modern browser (deployed on
-**GitHub Pages**) and on **Linux** via any static file server.
+**procedurally generated hilly landscape** with **destructible terrain**. The last tank
+force standing wins. Runs in any modern browser (deployed on **GitHub Pages**) and on
+**Linux** via any static file server.
 
 ## Key design decisions (made autonomously)
 - **Stack:** dependency-free static site — HTML5 Canvas + vanilla ES modules + Web Audio.
@@ -21,8 +21,8 @@ Up to **4 players** (local hot-seat, plus optional simple CPU opponents) battle 
 - **Multiplayer:** local hot-seat for 2–4 humans on one keyboard; each human slot can
   optionally be a CPU player (simple ballistic-solver AI) so the game is playable solo.
 - **Turn structure:** aim (angle + power + weapon) → fire → resolve until each active projectile spends its per-turn distance budget or impacts → next player; parked projectiles resume on their owner's next action. Optional wind shown in HUD.
-- **Lives:** each player has 3 lives. A destroyed tank respawns at a random free spot;
-  at 0 lives the player is eliminated. Last player with lives wins (draw on mutual kill).
+- **Win condition:** a destroyed tank is eliminated for good. Last tank force standing
+  wins (draw on mutual kill).
 - **GitHub Pages:** enabled via a `deploy-pages.yml` GitHub Actions workflow
   (`actions/deploy-pages`), which needs no repository settings API — it publishes the
   static site from the `main` branch on every push.
@@ -30,13 +30,13 @@ Up to **4 players** (local hot-seat, plus optional simple CPU opponents) battle 
 ## Workpackages
 | WP | Name | Scope |
 |----|------|-------|
-| WP1 | Base game engine | Page shell, menus (player count/names/CPU), game state machine, turn rotation, HUD (lives, weapon, angle/power, wind, timer), keyboard/mouse input, main loop |
+| WP1 | Base game engine | Page shell, menus (player count/names/CPU), game state machine, turn rotation, HUD (weapon, angle/power, wind, timer), keyboard/mouse input, main loop |
 | WP2 | Landscape generation | Seeded procedural heightmap (value-noise hills), terrain rendering with pixel-art grass/dirt texture, sky/parallax background, circle carving for explosions, tank spawn placement |
 | WP3 | Physics & damage | Ballistic projectiles with gravity+wind, collision vs. heightmap, tank gravity/settling after terrain changes, explosion damage falloff, drowning/fall-out rules |
 | WP4 | Weapons & mechanics | Weapon roster & selection UI: Standard Shell, Grenade (bouncy), Shotgun (spread), Missile (accelerating), Bunker Buster (drills), Mine (proximity), Napalm (burn over time), Shield, Teleport, Skip turn. Balance pass |
 | WP5 | Graphics | Procedural pixel-art sprites: 4 tank color schemes, muzzle flash, explosion/fire/particles, crosshair, UI panels/buttons, screen shake, day palette |
 | WP6 | Sound | Web Audio engine: procedural explosion/shot/hit/UI sounds, hitmarker blips, looping chiptune music, mute toggle |
-| WP7 | Tests, CI & deployment | `node --test` unit tests for terrain carving, ballistics, damage falloff, turn rotation, lives/win logic; GitHub Actions workflow running tests + deploying to GitHub Pages; README |
+| WP7 | Tests, CI & deployment | `node --test` unit tests for terrain carving, ballistics, damage falloff, turn rotation, win logic; GitHub Actions workflow running tests + deploying to GitHub Pages; README |
 | WP8 | Multi-turn projectile flight | Per-weapon distance budgets; parked projectiles resume on owner action; owner-colored parked indicator; multi-turn flight tests/docs |
 
 ## File layout
@@ -60,7 +60,7 @@ README.md             how to run locally (Linux) and on GitHub Pages
 ```
 
 ## Definition of Done
-- [ ] Game runs in the browser with 1–4 players (human or CPU), 3 lives each, turn-based artillery combat on generated hilly destructible terrain
+- [ ] Game runs in the browser with 1–4 players (human or CPU), turn-based artillery combat on generated hilly destructible terrain
 - [ ] Unit tests pass (`node --test tests/`)
 - [ ] CI workflow green and site live on GitHub Pages
 - [ ] README documents local Linux run instructions and projectile flight speeds

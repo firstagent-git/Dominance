@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { generateTerrain, carveCircle, surfaceY, isSolid, findSpawn, makeRng, planetGeometry, columnAngle, WORLD_W, WORLD_H } from '../js/terrain.js';
 import { stepProjectile, explode, settleTanks, checkFallout, damageAt, TANK_HALF_H } from '../js/physics.js';
-import { createGame, fire, update, selectWeapon, advanceTurn, forceSkip, chargePower, flipFacing, drainEvents, START_LIVES, TANK_HP } from '../js/game.js';
+import { createGame, fire, update, selectWeapon, advanceTurn, forceSkip, chargePower, flipFacing, drainEvents, TANK_HP } from '../js/game.js';
 import { WEAPONS, getWeapon, fireWeapon, launchDirection, tankUp } from '../js/weapons.js';
 import { chooseShot } from '../js/ai.js';
 
@@ -143,10 +143,10 @@ test('explosion kills a tank on top of it and carves terrain', () => {
   assert.ok(surfaceY(state.heights, Math.round(victim.x), state.width) > before, 'terrain carved');
 });
 
-test('game starts with 3 lives each and phase aim', () => {
+test('game starts with all players alive and phase aim', () => {
   const state = createGame({ playerConfigs: [{ name: 'A' }, { name: 'B' }, { name: 'C' }, { name: 'D' }], seed: 21 });
   assert.equal(state.players.length, 4);
-  for (const p of state.players) assert.equal(p.lives, START_LIVES);
+  for (const p of state.players) assert.equal(p.alive, true);
   assert.equal(state.phase, 'aim');
   assert.equal(state.tanks.length, 4);
   for (const t of state.tanks) assert.equal(t.hp, TANK_HP);
@@ -196,19 +196,15 @@ test('a full volley resolves and the turn advances to the other player', () => {
   assert.equal(state.tanks[state.current].shield, false);
 });
 
-test('losing all 3 lives eliminates a player and the other wins', () => {
+test('a destroyed tank eliminates its player and the other wins', () => {
   const state = createGame({ playerConfigs: [{ name: 'A' }, { name: 'B' }], seed: 44 });
   const victim = state.tanks[1];
-  for (let life = 0; life < START_LIVES; life++) {
-    victim.alive = true;
-    victim.hp = 1;
-    victim.counted = false;
-    explode(state, victim.x, victim.y - TANK_HALF_H, 20, 500);
-    // drive the state machine so kills are resolved and turns advance
-    for (let i = 0; i < 60 * 15 && state.phase !== 'gameover'; i++) update(state, 1 / 60);
-  }
+  victim.hp = 1;
+  explode(state, victim.x, victim.y - TANK_HALF_H, 20, 500);
+  // drive the state machine so the kill is resolved and the game ends
+  for (let i = 0; i < 60 * 15 && state.phase !== 'gameover'; i++) update(state, 1 / 60);
   assert.equal(state.players[1].alive, false);
-  assert.equal(state.players[1].lives, 0);
+  assert.equal(victim.alive, false, 'no respawn after destruction');
   assert.equal(state.phase, 'gameover');
   assert.equal(state.winner, 0);
 });
@@ -298,7 +294,6 @@ test('a tank whose ground is completely dug away falls through and loses the gam
     for (const e of drainEvents(state)) if (e.type === 'kill' && e.fell && e.tank === t) fell = true;
   }
   assert.ok(fell, 'tank fell out of the world when no ground was left');
-  assert.equal(state.players[0].lives, 0, 'no lives left');
   assert.equal(state.players[0].alive, false, 'player eliminated');
   assert.equal(state.tanks[0].alive, false, 'tank not respawned on top after falling through');
 });

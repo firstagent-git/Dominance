@@ -2,7 +2,7 @@
 
 A modern, pixel-art, turn-based artillery game inspired by the DOS classic *Tank Wars*.
 Up to **4 players** battle on a procedurally generated, destructible hilly landscape.
-Every player has **3 lives** — the last tank force standing wins.
+The last tank force standing wins.
 
 Runs in any modern browser (deployed on **GitHub Pages**) and on **Linux**.
 
@@ -31,7 +31,7 @@ Runs in any modern browser (deployed on **GitHub Pages**) and on **Linux**.
    distance budget it parks in the air; turns pass normally, and it resumes when its
    owner fires, skips, or times out. A parked projectile is marked by a pulsing owner-color ring.
 4. Explosions carve craters — bigger weapons dig bigger holes. Tanks always stay on
-   the surface. A destroyed tank respawns until its 3 lives run out.
+   the surface. A destroyed tank is eliminated for good — no respawns.
 
 ### Flight speed
 

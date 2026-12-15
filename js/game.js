@@ -1,9 +1,8 @@
 // Core game state machine. Pure module (no DOM) — unit-testable in Node.
-import { WORLD_W, WORLD_H, generateTerrain, planetGeometry, findSpawn, findSpawnApart, placeSpawns, isAreaFree, makeRng, surfaceY } from './terrain.js';
+import { WORLD_W, WORLD_H, generateTerrain, planetGeometry, placeSpawns, isAreaFree, makeRng, surfaceY } from './terrain.js';
 import { stepProjectile, bounceProjectile, explode, settleTanks, checkFallout, TANK_HALF_H } from './physics.js';
 import { WEAPONS, getWeapon, fireWeapon, muzzlePosition, facingForAngle } from './weapons.js';
 
-export const START_LIVES = 3;
 export const TANK_HP = 100;
 
 export const PLAYER_COLORS = ['#ff5252', '#4fc3f7', '#9ccc65', '#ffb142'];
@@ -17,7 +16,6 @@ export function createGame({ playerConfigs, seed = 1, width = WORLD_W, height = 
     name: cfg.name || `Player ${i + 1}`,
     color: cfg.color || PLAYER_COLORS[i % PLAYER_COLORS.length],
     isCPU: !!cfg.isCPU,
-    lives: START_LIVES,
     alive: true,
     elims: 0,
   }));
@@ -270,47 +268,21 @@ function updateFires(state) {
   state.fires = survivors;
 }
 
-// Process destroyed tanks: decrement lives, respawn or eliminate.
+// Process destroyed tanks: any destruction (bullet hit, mine, burn, or fallout)
+// eliminates the player outright — the last tank force standing wins, no respawn.
 function resolveKills(state) {
   for (const t of state.tanks) {
     if (!t.alive && !t.counted) {
       t.counted = true;
       const p = t.player;
-      if (t.fellOut) {
-        // fell out of the world (no ground left): that loses the game outright,
-        // no respawn
-        p.lives = 0;
-        p.alive = false;
-        state.events.push({ type: 'lifeLost', tank: t.index, player: p.index, lives: 0, x: t.x, y: t.y - 20 });
-        state.events.push({ type: 'eliminated', player: p.index, fell: true });
-      } else {
-        p.lives--;
-        state.events.push({ type: 'lifeLost', tank: t.index, player: p.index, lives: p.lives, x: t.x, y: t.y - 20 });
-        if (p.lives > 0) {
-          // respawn at a fresh spot, keeping the same minimum spacing as the initial placement
-          const others = state.tanks.filter((o) => o.alive && o.index !== t.index).map((o) => ({ x: o.x }));
-          const minDist = state.width / state.players.length;
-          const spot = findSpawnApart(state.heights, state.width, state.height, state.rng, others, minDist)
-            || findSpawn(state.heights, state.width, state.height, state.rng);
-          t.x = spot.x;
-          t.y = spot.y;
-          t.hp = TANK_HP;
-          t.alive = true;
-          t.counted = false;
-          t.shield = false;
-          t.fellOut = false;
-          state.events.push({ type: 'respawn', tank: t.index, x: t.x, y: t.y });
-        } else {
-          p.alive = false;
-          state.events.push({ type: 'eliminated', player: p.index });
-        }
-      }
+      p.alive = false;
+      state.events.push({ type: 'eliminated', player: p.index, tank: t.index, x: t.x, y: t.y - 20, fell: !!t.fellOut });
     }
   }
 }
 
 export function checkWin(state) {
-  const alivePlayers = state.players.filter((p) => p.alive && p.lives > 0);
+  const alivePlayers = state.players.filter((p) => p.alive);
   if (alivePlayers.length === 1) {
     state.winner = alivePlayers[0].index;
     state.phase = 'gameover';
