@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { generateTerrain, carveCircle, surfaceY, isSolid, findSpawn, makeRng, planetGeometry, columnAngle, WORLD_W, WORLD_H } from '../js/terrain.js';
-import { stepProjectile, explode, settleTanks, checkFallout, damageAt, TANK_HALF_H } from '../js/physics.js';
+import { stepProjectile, explode, settleTanks, checkFallout, damageAt, TANK_HALF_W, TANK_HALF_H } from '../js/physics.js';
 import { createGame, fire, update, selectWeapon, advanceTurn, forceSkip, chargePower, flipFacing, drainEvents, TANK_HP } from '../js/game.js';
 import { WEAPONS, getWeapon, fireWeapon, launchDirection, tankUp } from '../js/weapons.js';
 import { chooseShot } from '../js/ai.js';
@@ -13,7 +13,8 @@ function assertHullFlush(state, t) {
   const g = planetGeometry(state.width, state.height);
   const tan = Math.tan(columnAngle(t.x, g));
   let touches = false;
-  for (let c = Math.max(0, Math.round(t.x) - 13); c <= Math.min(state.width - 1, Math.round(t.x) + 13); c++) {
+  const halfW = Math.round(TANK_HALF_W);
+  for (let c = Math.max(0, Math.round(t.x) - halfW); c <= Math.min(state.width - 1, Math.round(t.x) + halfW); c++) {
     const hullY = t.y + (c - t.x) * tan;
     assert.ok(hullY <= state.heights[c] + 0.01, `column ${c}: hull buried (${hullY.toFixed(2)} > ${state.heights[c]})`);
     if (Math.abs(hullY - state.heights[c]) <= 0.01) touches = true;

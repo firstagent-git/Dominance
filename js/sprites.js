@@ -1,6 +1,7 @@
 // Sprites. Moveable sprites (tanks, projectiles, fire) are PNG files in
 // assets/sprites/ (generate them with `node tools/gen-sprites.mjs`).
 // Background/UI art (ground, clouds, icons) is still drawn procedurally.
+import { TANK_SCALE } from './physics.js';
 
 function makeCanvas(w, h) {
   const c = document.createElement('canvas');
@@ -9,35 +10,85 @@ function makeCanvas(w, h) {
   return c;
 }
 
-function loadImage(name) {
+// Expected on-screen size (px) of each sprite PNG. The tank is displayed
+// TANK_SCALE times bigger than the classic 26x18 sprite; the other sprites
+// keep their generated size. A PNG bigger than its expected size is
+// downscaled to exactly that size when it loads (see fitSprite).
+const TANK_BASE_W = 26;
+const TANK_BASE_H = 18;
+const SPRITE_SIZE = {
+  tank_body: { w: Math.round(TANK_BASE_W * TANK_SCALE), h: Math.round(TANK_BASE_H * TANK_SCALE) },
+  proj_shell: { w: 4, h: 4 },
+  proj_napalm: { w: 4, h: 4 },
+  proj_missile: { w: 7, h: 4 },
+  fire_0: { w: 10, h: 12 },
+  fire_1: { w: 10, h: 12 },
+  fire_2: { w: 10, h: 12 },
+};
+
+// Downscale a loaded image to its expected on-screen size if the PNG is too
+// big. Returns a canvas when downscaling happened, otherwise the image itself.
+export function fitSprite(img, maxW, maxH) {
+  const w = img.naturalWidth, h = img.naturalHeight;
+  if (w <= maxW && h <= maxH) return img;
+  const c = makeCanvas(maxW, maxH);
+  const g = c.getContext('2d');
+  g.imageSmoothingEnabled = false;
+  g.drawImage(img, 0, 0, w, h, 0, 0, maxW, maxH);
+  return c;
+}
+
+function spriteDims(sprite) {
+  return sprite instanceof HTMLCanvasElement
+    ? { w: sprite.width, h: sprite.height }
+    : { w: sprite.naturalWidth, h: sprite.naturalHeight };
+}
+
+function loadImage(name, replace) {
   const img = new Image();
   img.src = new URL(`../assets/sprites/${name}.png`, import.meta.url).href;
+  const max = SPRITE_SIZE[name];
+  if (max) {
+    img.onload = () => {
+      const fitted = fitSprite(img, max.w, max.h);
+      if (fitted !== img) replace(fitted);
+    };
+  }
   return img;
 }
 
-export function isReady(img) {
-  return !!img && img.complete && img.naturalWidth > 0;
+// A sprite is ready once its PNG has loaded; entries replaced by fitSprite are
+// canvases, which are always ready.
+export function isReady(sprite) {
+  if (!sprite) return false;
+  if (sprite instanceof HTMLCanvasElement) return true;
+  return !!sprite.complete && sprite.naturalWidth > 0;
 }
 
 export const SPRITES = {
-  tankBody: loadImage('tank_body'),
-  shell: loadImage('proj_shell'),
-  napalm: loadImage('proj_napalm'),
-  missile: loadImage('proj_missile'),
-  fire: [loadImage('fire_0'), loadImage('fire_1'), loadImage('fire_2')],
+  tankBody: loadImage('tank_body', (s) => { SPRITES.tankBody = s; }),
+  shell: loadImage('proj_shell', (s) => { SPRITES.shell = s; }),
+  napalm: loadImage('proj_napalm', (s) => { SPRITES.napalm = s; }),
+  missile: loadImage('proj_missile', (s) => { SPRITES.missile = s; }),
+  fire: [
+    loadImage('fire_0', (s) => { SPRITES.fire[0] = s; }),
+    loadImage('fire_1', (s) => { SPRITES.fire[1] = s; }),
+    loadImage('fire_2', (s) => { SPRITES.fire[2] = s; }),
+  ],
 };
 
 // Grey levels in tank_body.png -> shade factor applied to the player colour.
 const SHADE_BY_GREY = { 70: 0.55, 128: 1, 173: 1.35 };
 
-// Tank sprite, facing right, tinted with the player colour `base`. The 26x18
-// PNG has transparent rows above and below the tank, so it is cropped to the
-// visible rows: the canvas bottom edge is the hull bottom, which render.js
-// anchors at the tank's ground position. Returns null until the PNG has loaded.
+// Tank sprite, facing right, tinted with the player colour `base`. The PNG
+// (downscaled to 34x23 by fitSprite when bigger) may have transparent rows
+// above and below the tank, so it is cropped to the visible rows: the canvas
+// bottom edge is the hull bottom, which render.js anchors at the tank's ground
+// position. Returns null until the PNG has loaded.
 export function makeTankSprite(base) {
   const { tankBody } = SPRITES;
   if (!isReady(tankBody)) return null;
-  const w = tankBody.naturalWidth, h = tankBody.naturalHeight;
+  const { w, h } = spriteDims(tankBody);
   const full = makeCanvas(w, h);
   const fg = full.getContext('2d');
   fg.drawImage(tankBody, 0, 0);

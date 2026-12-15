@@ -4,8 +4,9 @@
 import { surfaceY, isSolid, carveCircle, clampX, planetGeometry, columnAngle } from './terrain.js';
 
 export const GRAVITY = 340; // px/s^2 at the surface, directed at the planet center
-export const TANK_HALF_W = 13;
-export const TANK_HALF_H = 9;
+export const TANK_SCALE = 1.3; // tank collision & display size relative to the classic 26x18 tank
+export const TANK_HALF_W = 13 * TANK_SCALE;
+export const TANK_HALF_H = 9 * TANK_SCALE;
 
 // Projectiles that get farther than R * ESCAPE_FACTOR from the planet center (or
 // far above the world) are lost in space and count as out of bounds. With
