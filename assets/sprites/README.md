@@ -11,6 +11,3 @@ PNG sprites for moveable objects. Generate them with `node tools/gen-sprites.mjs
 | `fire_0.png` | 10 x 12 | Napalm fire, frame 1 (bottom-anchored) |
 | `fire_1.png` | 10 x 12 | Napalm fire, frame 2 |
 | `fire_2.png` | 10 x 12 | Napalm fire, frame 3 |
-| `mine.png` | 8 x 9 | Mine, unarmed (bottom-anchored) |
-| `mine_armed.png` | 8 x 9 | Mine, armed |
-| `mine_armed_blink.png` | 8 x 9 | Armed mine, warning light on |

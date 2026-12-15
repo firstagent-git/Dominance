@@ -63,11 +63,6 @@ export function chooseShot(state, tank, difficulty = 1) {
       for (let angle = Math.max(15, best.angle - 4); angle <= Math.min(165, best.angle + 4); angle += 1) tryShot(angle, power);
     }
   }
-  // if no shot can land anywhere near the enemy (e.g. trapped in a bottom-corner
-  // pit), beam to a fresh spot instead of wasting the turn
-  if (best && best.score > 250 && tank.ammo.teleport > 0) {
-    return { weaponId: 'teleport', angle: 90, power: 50 };
-  }
   // add noise; harder CPUs get less noise
   const err = (state.rng() * 2 - 1) * Math.max(0, 6 - difficulty * 5);
   const angle = Math.max(5, Math.min(175, best.angle + err));

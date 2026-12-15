@@ -15,9 +15,7 @@ multiple turns. A pulsing ring in the owner's color identifies a parked projecti
 | Shotgun pellets | Instant | Unlimited |
 | Missile | 60% | 576px |
 | Bunker Buster | 25% | 240px |
-| Mine | Instant | Unlimited (placed instantly) |
 | Napalm | 25% | 240px |
-| Teleport | Instant | Unlimited (effect is instant) |
 | Shield | Instant | Unlimited (effect is instant) |
 | Skip Turn | Instant | Unlimited (effect is immediate) |
 
