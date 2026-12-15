@@ -244,10 +244,12 @@ test('mine arms and detonates near an enemy', () => {
   assert.equal(state.mines.length, 1);
   const mine = state.mines[0];
   // move the mine owner far away (overlapping footprints would fight over the pad),
-  // then put the enemy next to the mine to trigger it
+  // then let the enemy settle and move the mine right under it, so the proximity
+  // trigger works regardless of how steep the terrain slope at the landing spot is
   state.tanks[0].x = 80;
-  t1.x = mine.x + 2;
-  t1.y = mine.y;
+  update(state, 1 / 60);
+  mine.x = t1.x;
+  mine.y = t1.y - TANK_HALF_H;
   // let the mine arm and detonate (hazards tick in every phase)
   let exploded = false;
   for (let i = 0; i < 60 * 5 && !exploded; i++) {
