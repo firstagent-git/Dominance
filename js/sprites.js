@@ -33,16 +33,31 @@ export const SPRITES = {
 // Grey levels in tank_body.png -> shade factor applied to the player colour.
 const SHADE_BY_GREY = { 70: 0.55, 128: 1, 173: 1.35 };
 
-// Tank sprite, facing right, 26x18, tinted with the player colour `base`.
-// Returns null until the PNG has loaded.
+// Tank sprite, facing right, tinted with the player colour `base`. The 26x18
+// PNG has transparent rows above and below the tank, so it is cropped to the
+// visible rows: the canvas bottom edge is the hull bottom, which render.js
+// anchors at the tank's ground position. Returns null until the PNG has loaded.
 export function makeTankSprite(base) {
   const { tankBody } = SPRITES;
   if (!isReady(tankBody)) return null;
   const w = tankBody.naturalWidth, h = tankBody.naturalHeight;
-  const c = makeCanvas(w, h);
+  const full = makeCanvas(w, h);
+  const fg = full.getContext('2d');
+  fg.drawImage(tankBody, 0, 0);
+  const scan = fg.getImageData(0, 0, w, h);
+  const rowHasPixels = (y) => {
+    for (let x = 0; x < w; x++) if (scan.data[(y * w + x) * 4 + 3] !== 0) return true;
+    return false;
+  };
+  let top = 0, bottom = h - 1;
+  while (top < h && !rowHasPixels(top)) top++;
+  while (bottom > top && !rowHasPixels(bottom)) bottom--;
+  if (top >= h) { top = 0; bottom = h - 1; }
+  const ch = bottom - top + 1;
+  const c = makeCanvas(w, ch);
   const g = c.getContext('2d');
-  g.drawImage(tankBody, 0, 0);
-  const data = g.getImageData(0, 0, w, h);
+  g.drawImage(full, 0, top, w, ch, 0, 0, w, ch);
+  const data = g.getImageData(0, 0, w, ch);
   const n = parseInt(base.slice(1), 16);
   const rgb = [(n >> 16) & 255, (n >> 8) & 255, n & 255];
   for (let i = 0; i < data.data.length; i += 4) {
