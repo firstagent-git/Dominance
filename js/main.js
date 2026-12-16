@@ -97,6 +97,17 @@ on('btn-mute', 'click', () => {
   if (b) b.textContent = m ? '🔇' : '🔊';
 });
 on('btn-fire', 'click', () => tryFire());
+on('btn-build', 'click', () => {
+  if (!state || state.phase !== 'aim') return;
+  if (!canBuild(state)) { audio.ui(); return; }
+  const buildable = getBuildableWeapons(state);
+  if (buildable.length === 0) return;
+  const idx = buildable.findIndex(w => w.id === (buildMode || ''));
+  const next = buildable[(idx + 1) % buildable.length];
+  buildMode = next.id;
+  audio.ui();
+  refreshHud();
+});
 
 // weapon bar
 (function buildWeaponBar() {
