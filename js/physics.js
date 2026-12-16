@@ -2,6 +2,7 @@
 // Gravity always points toward the center of the planet sphere, so projectiles
 // follow curved ballistic arcs around the planet, not straight-down parabolas.
 import { surfaceY, isSolid, carveCircle, clampX, planetGeometry, columnAngle } from './terrain.js';
+import { hitTestExplosion, destroyUpgrade } from './upgrades.js';
 
 export const GRAVITY = 340; // px/s^2 at the surface, directed at the planet center
 export const TANK_SCALE = 1.3; // tank collision & display size relative to the classic 26x18 tank
@@ -117,6 +118,24 @@ export function explode(state, cx, cy, radius, maxDamage, { carve = true } = {})
       if (t.hp <= 0) {
         t.alive = false;
         events.push({ type: 'kill', tank: t, x: t.x, y: t.y - TANK_HALF_H });
+      }
+    }
+  }
+  // Destroy any upgrades caught in the explosion blast
+  if (state.upgrades && state.upgrades.length > 0) {
+    const hitUpgrades = hitTestExplosion(state, cx, cy, radius);
+    for (const u of hitUpgrades) {
+      const ev = destroyUpgrade(state, u.id);
+      if (ev) {
+        events.push({ type: 'upgrade_destroyed', x: ev.x, y: ev.y, weaponId: ev.weaponId, owner: ev.owner, wasComplete: ev.wasComplete });
+        if (ev.weaponLost) {
+          events.push({ type: 'weapon_lost', weaponId: ev.weaponId, owner: ev.owner });
+          const ownerTank = state.tanks?.[ev.owner];
+          if (ownerTank) {
+            ownerTank.ammo[ev.weaponId] = 0;
+            if (ownerTank.unlocked) ownerTank.unlocked = ownerTank.unlocked.filter((id) => id !== ev.weaponId);
+          }
+        }
       }
     }
   }
