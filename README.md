@@ -62,12 +62,20 @@ instant. Shield and skip are instant effects rather than traveling shots.
 | ↑ / ↓ | Adjust power |
 | Hold Space, release to fire (or click) | Charge shot — power depends on hold time |
 | Q / E or 1–0 | Cycle / select weapon |
+| B | Build mode — cycle buildable upgrade, click to place |
 | M | Mute |
 | Esc or ☰ MENU button | Back to main menu |
 
 ### Weapons
 
-Shell (unlimited) · Grenade (5) · Shotgun (4) · Missile (3) · Bunker Buster (2) · Napalm (2) · Shield (3) · Skip (5)
+Shell (unlimited) · Skip (5) are available from the start.
+
+### Weapon upgrades (build)
+
+Grenade, Shotgun, Missile, Bunker Buster, Napalm and Shield must be **built** on the map before use.
+Press **B** to enter build mode, then click a spot within 3× tank width of your tank (along the surface) to place the upgrade. Building uses your whole turn. The upgrade completes after its configured number of your turns; the weapon and its full ammo are then unlocked. Upgrades can be destroyed by any projectile, explosion or napalm flame that touches them — including your own shots. When the **last** complete upgrade of a weapon is destroyed, the weapon and all remaining ammo are lost. You can rebuild any number of times.
+
+Edit build times, ammo and placement range in `js/config/weapons.config.js`. Upgrade sprites live in `assets/sprites/upgrade_<id>.png` (a drawn fallback is used if a PNG is missing).
 
 ## Development
 

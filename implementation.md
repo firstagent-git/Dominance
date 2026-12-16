@@ -38,6 +38,7 @@ force standing wins. Runs in any modern browser (deployed on **GitHub Pages**) a
 | WP6 | Sound | Web Audio engine: procedural explosion/shot/hit/UI sounds, hitmarker blips, looping chiptune music, mute toggle |
 | WP7 | Tests, CI & deployment | `node --test` unit tests for terrain carving, ballistics, damage falloff, turn rotation, win logic; GitHub Actions workflow running tests + deploying to GitHub Pages; README |
 | WP8 | Multi-turn projectile flight | Per-weapon distance budgets; parked projectiles resume on owner action; owner-colored parked indicator; multi-turn flight tests/docs |
+| WP9 | Weapon upgrades | Buildable weapon upgrades (Grenade, Shotgun, Missile, Bunker Buster, Napalm, Shield) placed on the map; build countdown per turn; destruction by projectiles/explosions/fire; weapon loss when last upgrade destroyed; config in `js/config/weapons.config.js` |
 
 ## File layout
 ```
@@ -48,6 +49,8 @@ js/game.js            game state machine / turn logic (pure)
 js/terrain.js         heightmap gen + carving (pure)
 js/physics.js         projectiles, settling, damage (pure)
 js/weapons.js         weapon definitions + behaviors (pure)
+js/upgrades.js        upgrade placement, countdown, destruction (pure)
+js/config/weapons.config.js  weapon & upgrade settings (pure)
 js/ai.js              simple CPU aiming AI (pure)
 js/render.js          canvas rendering of world + entities
 js/sprites.js         procedural pixel-art generation
