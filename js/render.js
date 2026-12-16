@@ -420,19 +420,20 @@ export function createRenderer(canvas) {
       const angle = aiming ? state.aim.angle : (t.barrelAngle ?? 45);
       const up = tankUp(t, g);
       const dir = launchDirection(t, angle, g);
-      const bx = t.x + up.x * 8;
-      const by = t.y + up.y * 8;
+      // mounted on the very top of the hull (turret)
+      const bx = t.x + up.x * (TANK_HALF_H * 2 - 1);
+      const by = t.y + up.y * (TANK_HALF_H * 2 - 1);
       const len = 24;
-      const w = 5;
+      const w = 3;
       ctx.save();
       ctx.translate(Math.round(bx), Math.round(by));
       ctx.rotate(Math.atan2(dir.y, dir.x));
       ctx.fillStyle = aiming ? '#546e7a' : '#455a64';
       ctx.fillRect(0, -Math.round(w / 2), len, w);
       ctx.fillStyle = aiming ? '#90a4ae' : '#607d8b';
-      ctx.fillRect(0, -Math.round(w / 2), len, 2);
+      ctx.fillRect(0, -Math.round(w / 2), len, 1);
       ctx.fillStyle = '#263238';
-      ctx.fillRect(len - 4, -Math.round(w / 2) - 1, 4, w + 2);
+      ctx.fillRect(len - 3, -Math.round(w / 2) - 1, 3, w + 2);
       ctx.restore();
     }
   }
