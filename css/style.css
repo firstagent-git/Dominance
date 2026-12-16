@@ -151,6 +151,7 @@ html, body {
   display: flex;
   gap: 4px;
 }
+#btn-build { order: 99; height: 39px; padding: 3px 6px; white-space: nowrap; }
 .wbtn {
   pointer-events: auto;
   cursor: pointer;
