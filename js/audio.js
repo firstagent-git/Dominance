@@ -95,30 +95,65 @@ export function createAudio() {
     osc.stop(t0 + 0.06);
   }
 
-  // Longer, consonant chiptune loop in C major: 8 bars, I–V–vi–IV-style progression
-  // with a soft lead melody, walking bass and a quiet chord pad. 0 = rest.
+  // Long, consonant chiptune loop in C major: 32 bars (I–V–vi–IV twice, then a
+  // ii–iii–vi–IV bridge, then a closing cadence) with a soft lead melody,
+  // walking bass and a quiet chord pad. 32 bars * 8 eighth-notes * 250 ms
+  // = 64 s per loop. 0 = rest.
   const N = {
     C3: 130.81, D3: 146.83, E3: 164.81, F3: 174.61, G3: 196.0, A3: 220.0, B3: 246.94,
     C4: 261.63, D4: 293.66, E4: 329.63, F4: 349.23, G4: 392.0, A4: 440.0, B4: 493.88,
     C5: 523.25, D5: 587.33, E5: 659.25, F5: 698.46, G5: 783.99, A5: 880.0, B5: 987.77,
   };
-  // chord per bar (8 bars), bass roots, and a 64-step (8th-note) melody
+  // chord per bar (32 bars), bass roots, and a 256-step (8th-note) melody
   const CHORDS = [
-    ['C4', 'E4', 'G4'], ['C4', 'E4', 'G4'],
-    ['B3', 'D4', 'G4'], ['B3', 'D4', 'G4'],
-    ['A3', 'C4', 'E4'], ['A3', 'C4', 'E4'],
-    ['F3', 'A3', 'C4'], ['G3', 'B3', 'D4'],
+    ['C4', 'E4', 'G4'], ['C4', 'E4', 'G4'], ['G3', 'B3', 'D4'], ['G3', 'B3', 'D4'],
+    ['A3', 'C4', 'E4'], ['A3', 'C4', 'E4'], ['F3', 'A3', 'C4'], ['F3', 'A3', 'C4'],
+    ['C4', 'E4', 'G4'], ['G3', 'B3', 'D4'], ['A3', 'C4', 'E4'], ['A3', 'C4', 'E4'],
+    ['F3', 'A3', 'C4'], ['F3', 'A3', 'C4'], ['G3', 'B3', 'D4'], ['G3', 'B3', 'D4'],
+    ['D4', 'F4', 'A4'], ['D4', 'F4', 'A4'], ['E4', 'G4', 'B4'], ['E4', 'G4', 'B4'],
+    ['A3', 'C4', 'E4'], ['A3', 'C4', 'E4'], ['F3', 'A3', 'C4'], ['F3', 'A3', 'C4'],
+    ['G3', 'B3', 'D4'], ['G3', 'B3', 'D4'], ['C4', 'E4', 'G4'], ['C4', 'E4', 'G4'],
+    ['A3', 'C4', 'E4'], ['F3', 'A3', 'C4'], ['G3', 'B3', 'D4'], ['C4', 'E4', 'G4'],
   ];
-  const BASS = ['C3', 'C3', 'G3', 'G3', 'A3', 'A3', 'F3', 'G3'];
+  const BASS = [
+    'C3', 'C3', 'G3', 'G3', 'A3', 'A3', 'F3', 'F3',
+    'C3', 'G3', 'A3', 'A3', 'F3', 'F3', 'G3', 'G3',
+    'D3', 'D3', 'E3', 'E3', 'A3', 'A3', 'F3', 'F3',
+    'G3', 'G3', 'C3', 'C3', 'A3', 'F3', 'G3', 'C3',
+  ];
   const MELODY = [
-    'E5', 0, 'G5', 0, 'A5', 'G5', 'E5', 'D5',
+    'E5', 0, 'G5', 0, 'A5', 0, 'G5', 0,
     'E5', 0, 'D5', 0, 'C5', 0, 0, 0,
-    'D5', 0, 'E5', 0, 'D5', 'B4', 'D5', 0,
-    'G5', 0, 'E5', 0, 'D5', 0, 0, 0,
-    'A4', 0, 'C5', 0, 'E5', 0, 'D5', 'C5',
+    'D5', 0, 'G5', 0, 'B5', 0, 'G5', 0,
     'A5', 0, 'G5', 0, 'E5', 0, 0, 0,
-    'A5', 0, 'G5', 0, 'F5', 'E5', 'D5', 0,
+    'A4', 0, 'C5', 0, 'E5', 0, 'C5', 0,
+    'D5', 0, 'E5', 0, 'D5', 0, 'C5', 0,
+    'F5', 0, 'E5', 0, 'D5', 0, 'C5', 0,
     'E5', 0, 'D5', 0, 'C5', 0, 0, 0,
+    'G5', 0, 0, 0, 'E5', 0, 'G5', 0,
+    'A5', 0, 'G5', 0, 'E5', 'D5', 0, 0,
+    'C5', 0, 'E5', 0, 'A5', 0, 'G5', 0,
+    'E5', 0, 'D5', 0, 'C5', 0, 0, 0,
+    'F5', 0, 'A5', 0, 'G5', 0, 'E5', 0,
+    'D5', 0, 'C5', 0, 'D5', 0, 0, 0,
+    'D5', 0, 'E5', 0, 'G5', 0, 'B5', 0,
+    'A5', 0, 'G5', 0, 'E5', 0, 0, 0,
+    'D5', 0, 'F5', 0, 'A5', 0, 'G5', 0,
+    'F5', 0, 'E5', 0, 'D5', 0, 0, 0,
+    'E5', 0, 'G5', 0, 'B5', 0, 'A5', 0,
+    'G5', 0, 'E5', 0, 'D5', 0, 0, 0,
+    'A4', 0, 'C5', 0, 'E5', 0, 'D5', 0,
+    'C5', 0, 'A4', 0, 0, 0, 0, 0,
+    'F5', 0, 'E5', 0, 'D5', 0, 'C5', 0,
+    'A4', 0, 'C5', 0, 'D5', 0, 0, 0,
+    'D5', 0, 'G5', 0, 'B5', 0, 'A5', 0,
+    'G5', 0, 'E5', 0, 'D5', 0, 0, 0,
+    'G5', 0, 'E5', 0, 'D5', 0, 'C5', 0,
+    'C5', 0, 0, 0, 0, 0, 0, 0,
+    'A4', 0, 'C5', 0, 'E5', 0, 'D5', 0,
+    'F5', 0, 'E5', 0, 'D5', 0, 'C5', 0,
+    'D5', 0, 'E5', 0, 'G5', 0, 'A5', 0,
+    'G5', 0, 'E5', 0, 'C5', 0, 0, 0,
   ];
 
   function startMusic() {
@@ -126,11 +161,11 @@ export function createAudio() {
     musicOn = true;
     const c = ensure();
     let step = 0;
-    const STEP_MS = 150; // 8th note
+    const STEP_MS = 250; // 8th note; full loop = 256 * 250 ms = 64 s
     musicTimer = setInterval(() => {
       if (muted || !musicOn) return;
       const t0 = c.currentTime;
-      const bar = Math.floor(step / 8) % 8;
+      const bar = Math.floor(step / 8) % 32;
       const inBar = step % 8;
       // quiet chord pad at the start of each bar
       if (inBar === 0) {
@@ -154,16 +189,16 @@ export function createAudio() {
         b.connect(bg).connect(c.destination);
         b.start(t0); b.stop(t0 + 0.3);
       }
-      // lead melody (soft square, gentle decay)
+      // lead melody (soft triangle, gentle decay)
       const note = MELODY[step % MELODY.length];
       if (note) {
         const l = c.createOscillator();
-        l.type = 'square';
+        l.type = 'triangle';
         l.frequency.setValueAtTime(N[note], t0);
         const lg = c.createGain();
-        env(lg, t0, 0.01, 0.035, 0.22);
+        env(lg, t0, 0.01, 0.05, 0.3);
         l.connect(lg).connect(c.destination);
-        l.start(t0); l.stop(t0 + 0.26);
+        l.start(t0); l.stop(t0 + 0.32);
       }
       step++;
     }, STEP_MS);
