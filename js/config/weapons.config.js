@@ -28,6 +28,6 @@ export const WEAPON_CONFIG = [
 // Global upgrade settings
 export const UPGRADE_CONFIG = {
   placementRangeTanks: 3,   // placement range in tank widths
-  spriteScaleOfTank: 0.30,  // upgrade size relative to the tank width
+  spriteScaleOfTank: 0.48,  // upgrade size relative to the tank width (0.30 * 1.6)
   hitRadiusPx: null,        // null = derive from the sprite size
 };
