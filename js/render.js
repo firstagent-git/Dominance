@@ -431,6 +431,20 @@ export function createRenderer(canvas) {
     ctx.stroke();
   }
 
+  // Placement preview: while in build mode, mark every valid placement x.
+  function drawBuildPreview(state, g) {
+    if (!state.buildPreview || state.phase !== 'aim') return;
+    const tank = state.tanks[state.current];
+    if (!tank || !tank.alive) return;
+    const size = upgradeSizePx();
+    const validXs = getValidPlacementXs(state, tank, size);
+    ctx.fillStyle = 'rgba(255,213,74,0.35)';
+    for (const x of validXs) {
+      const y = surfaceY(state.heights, x, state.width);
+      ctx.fillRect(Math.round(x - size / 2), Math.round(y - size), Math.round(size), Math.round(size));
+    }
+  }
+
   function draw(state, t, dt) {
     const g = state.planet || planetGeometry(state.width, state.height);
     updateParticles(dt, g);
