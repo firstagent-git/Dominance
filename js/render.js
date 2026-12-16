@@ -2,30 +2,33 @@
 import { surfaceY, planetGeometry, makeRng, columnAngle, WORLD_W, WORLD_H } from './terrain.js';
 import { TANK_HALF_H } from './physics.js';
 import { muzzlePosition, launchDirection, tankUp } from './weapons.js';
-import { makeTankSprite, makeCloud, STRATA, strataBand, SPRITES, isReady, getUpgradeSprite } from './sprites.js';
-import { upgradeSizePx } from './upgrades.js';
+import { makeTankSprite, STRATA, strataBand, SPRITES, isReady } from './sprites.js';
 
 export function createRenderer(canvas) {
   const ctx = canvas.getContext('2d');
   ctx.imageSmoothingEnabled = false;
 
   const tankSprites = new Map();
-  const cloud = makeCloud();
   const rng = makeRng(1234);
-  // fixed star field for the space background
-  const stars = Array.from({ length: 110 }, () => ({
-    x: rng() * WORLD_W, y: rng() * WORLD_H * 0.85, s: rng() < 0.8 ? 1 : 2, tw: rng() * Math.PI * 2,
+  // two star layers: far (slow drift) and near (faster drift) for parallax depth
+  const stars = Array.from({ length: 130 }, () => ({
+    x: rng() * WORLD_W, y: rng() * WORLD_H * 0.85,
+    s: rng() < 0.8 ? 1 : 2, tw: rng() * Math.PI * 2, layer: rng() < 0.7 ? 0 : 1,
   }));
-  const clouds = Array.from({ length: 4 }, (_, i) => ({
-    x: (i * 280 + 60) % WORLD_W, y: 26 + (i * 31) % 70, s: 0.7 + (i % 3) * 0.25,
-  }));
+  // faint nebula blobs replace the old clouds (clouds made no sense in space)
+  const nebulae = [
+    { x: WORLD_W * 0.22, y: WORLD_H * 0.18, r: 120, c: '120,60,200' },
+    { x: WORLD_W * 0.62, y: WORLD_H * 0.10, r: 90, c: '40,120,200' },
+    { x: WORLD_W * 0.45, y: WORLD_H * 0.30, r: 70, c: '200,70,140' },
+  ];
 
   let terrainCanvas = document.createElement('canvas');
   terrainCanvas.width = WORLD_W;
   terrainCanvas.height = WORLD_H;
   let terrainDirty = true;
+  let lastHeights = null;
+  const scorches = []; // persistent burn marks, re-applied after every terrain redraw
 
-  // Returns null until the tank PNGs have loaded; only caches real sprites.
   function getTankSprite(color) {
     if (!tankSprites.has(color)) {
       const s = makeTankSprite(color);
@@ -39,27 +42,44 @@ export function createRenderer(canvas) {
     if (isReady(img)) ctx.drawImage(img, Math.round(x), Math.round(y));
   }
 
+  // Dark radial burn, clipped to existing terrain pixels only (source-atop).
+  function paintScorch(c, s) {
+    c.save();
+    c.globalCompositeOperation = 'source-atop';
+    const gr = c.createRadialGradient(s.x, s.y, 0, s.x, s.y, s.r);
+    gr.addColorStop(0, 'rgba(20,10,5,0.75)');
+    gr.addColorStop(0.6, 'rgba(30,18,10,0.45)');
+    gr.addColorStop(1, 'rgba(30,18,10,0)');
+    c.fillStyle = gr;
+    c.fillRect(s.x - s.r, s.y - s.r, s.r * 2, s.r * 2);
+    // a few dithered char pixels for pixel-art texture
+    const r2 = makeRng(s.seed);
+    c.fillStyle = 'rgba(10,6,4,0.8)';
+    for (let i = 0; i < s.r * 2; i++) {
+      const a = r2() * Math.PI * 2, d = r2() * s.r * 0.9;
+      c.fillRect(Math.round(s.x + Math.cos(a) * d), Math.round(s.y + Math.sin(a) * d), 1, 1);
+    }
+    c.restore();
+  }
+
   function redrawTerrain(heights, g) {
+    lastHeights = heights;
     const c = terrainCanvas.getContext('2d');
     c.clearRect(0, 0, WORLD_W, WORLD_H);
-    // fill each column with interior strata by RADIAL depth below the base sphere
-    // (g.R minus distance from the planet center), so the layer boundaries are
-    // concentric circles around the planet center like a real cutaway diagram
     for (let x = 0; x < WORLD_W; x++) {
       const y0 = heights[x];
       const dx = x - g.cx;
       let yStart = y0;
       let depth = 0;
       for (const band of STRATA) {
-        const rb = g.R - band.max; // inner radius of this band
+        const rb = g.R - band.max;
         const disc = rb > 0 ? rb * rb - dx * dx : -1;
-        // y where the circle of radius rb crosses this column (past screen bottom if none)
         const yEnd = disc > 0 ? g.cy - Math.sqrt(disc) : WORLD_H + 1;
         const end = Math.min(WORLD_H, Math.max(yStart, yEnd));
         if (end > yStart) {
           c.fillStyle = band.base;
           c.fillRect(x, Math.round(yStart), 1, Math.round(end - yStart));
-          if (depth > 0) { // darker seam at each layer boundary
+          if (depth > 0) {
             c.fillStyle = band.dark;
             c.fillRect(x, Math.round(yStart), 1, 1);
           }
@@ -69,7 +89,6 @@ export function createRenderer(canvas) {
         if (yStart >= WORLD_H) break;
       }
     }
-    // speckle texture inside the planet body
     const srng = makeRng(7);
     for (let i = 0; i < 2400; i++) {
       const x = Math.floor(srng() * WORLD_W);
@@ -80,14 +99,14 @@ export function createRenderer(canvas) {
       c.fillStyle = srng() < 0.5 ? band.dark : band.light;
       c.fillRect(x, y, srng() < 0.25 ? 2 : 1, 1);
     }
-    // shade the planet body: darker toward the sphere center (downward on screen)
     const shade = c.createLinearGradient(0, 0, 0, WORLD_H);
     shade.addColorStop(0, 'rgba(0,0,0,0)');
     shade.addColorStop(1, 'rgba(10,6,20,0.55)');
+    c.save();
+    c.globalCompositeOperation = 'source-atop';
     c.fillStyle = shade;
     c.fillRect(0, 0, WORLD_W, WORLD_H);
-    // ---- surface skin: grass / rock / snow by radial elevation ----
-    // elevation = distance above the base sphere, so it works across the whole curve
+    c.restore();
     const elev = new Float32Array(WORLD_W);
     let eMin = Infinity, eMax = -Infinity;
     for (let x = 0; x < WORLD_W; x++) {
@@ -96,26 +115,26 @@ export function createRenderer(canvas) {
       if (elev[x] > eMax) eMax = elev[x];
     }
     const span = Math.max(1, eMax - eMin);
-    const SNOW_T = 0.80;  // top 20% of the elevation range is snow
-    const ROCK_T = 0.66;  // band of bare rock below the snow line
-    const GRASS = ['#5fb53f', '#4fa336', '#3f8f2e', '#357a28']; // low -> high
+    const SNOW_T = 0.80;
+    const ROCK_T = 0.66;
+    const GRASS = ['#5fb53f', '#4fa336', '#3f8f2e', '#357a28'];
     const srf = makeRng(99);
     for (let x = 0; x < WORLD_W; x++) {
       const y = heights[x];
       if (y >= WORLD_H) continue;
       const t = (elev[x] - eMin) / span;
-      const jitter = (srf() - 0.5) * 0.06;            // dithered zone borders
+      const jitter = (srf() - 0.5) * 0.06;
       const slope = Math.abs((heights[Math.min(WORLD_W - 1, x + 1)] ?? y) - (heights[Math.max(0, x - 1)] ?? y)) / 2;
-      const steep = slope > 2.2;                       // cliffs show bare rock
+      const steep = slope > 2.2;
       if (t + jitter > SNOW_T) {
         c.fillStyle = '#f4f7fb';
         c.fillRect(x, y, 1, 4 + Math.round(srf() * 2));
-        c.fillStyle = '#c9d6e3';                       // bluish snow shadow
+        c.fillStyle = '#c9d6e3';
         c.fillRect(x, y + 5, 1, 1);
       } else if (t + jitter > ROCK_T || steep) {
         c.fillStyle = srf() < 0.5 ? '#8d8a86' : '#7b7874';
         c.fillRect(x, y, 1, 3);
-        if (t + jitter > SNOW_T - 0.07 && srf() < 0.35) { // frost speckles near snow line
+        if (t + jitter > SNOW_T - 0.07 && srf() < 0.35) {
           c.fillStyle = '#e6edf3';
           c.fillRect(x, y, 1, 1);
         }
@@ -124,27 +143,41 @@ export function createRenderer(canvas) {
         const thick = 4 + Math.round(srf() * 3);
         c.fillStyle = GRASS[gi];
         c.fillRect(x, y, 1, thick);
-        c.fillStyle = '#9be36a';                       // sunlit grass tips
+        c.fillStyle = '#9be36a';
         c.fillRect(x, y, 1, 1);
-        if (srf() < 0.25) {                            // occasional darker tuft
+        if (srf() < 0.25) {
           c.fillStyle = '#2e6b22';
           c.fillRect(x, y + 1 + Math.floor(srf() * 3), 1, 1);
         }
-        c.fillStyle = '#6b4a2b';                       // soil under the turf
+        c.fillStyle = '#6b4a2b';
         c.fillRect(x, y + thick, 1, 2);
       }
     }
-    // soft shadow line under the skin
     c.fillStyle = 'rgba(0,0,0,0.25)';
     for (let x = 0; x < WORLD_W; x++) c.fillRect(x, heights[x] + 8, 1, 1);
+    for (const s of scorches) paintScorch(c, s);
     terrainDirty = false;
   }
 
-  const particles = [];
+  const particles = [];   // sparks / debris (fall toward planet)
+  const smoke = [];       // rising, expanding grey puffs
+  const flashes = [];     // white-hot core flash
+  const rings = [];       // expanding shockwave rings
+  const trails = new WeakMap(); // projectile -> recent positions
   let shake = 0;
+  let hitStop = 0;        // seconds of frozen effects on a big hit
 
-  function spawnExplosion(x, y, radius) {
-    const n = Math.min(60, 14 + Math.round(radius));
+  // Per-weapon palettes (optional `type` arg; defaults to classic fire)
+  const PALETTES = {
+    default: ['#ffd54a', '#ff8f00', '#ff5252', '#fff3e0', '#5d4037'],
+    bunker: ['#e3f2fd', '#90caf9', '#ffffff', '#64b5f6', '#455a64'],
+    napalm: ['#ff6d00', '#ff3d00', '#ffab40', '#dd2c00', '#3e2723'],
+    shotgun: ['#bcaaa4', '#8d6e63', '#d7ccc8', '#fff3e0', '#5d4037'],
+  };
+
+  function spawnExplosion(x, y, radius, type) {
+    const pal = PALETTES[type] || PALETTES.default;
+    const n = Math.min(70, 14 + Math.round(radius));
     for (let i = 0; i < n; i++) {
       const a = Math.random() * Math.PI * 2;
       const sp = 40 + Math.random() * (radius * 6);
@@ -152,9 +185,33 @@ export function createRenderer(canvas) {
         x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 60,
         life: 0.5 + Math.random() * 0.7, max: 1.2,
         size: 1 + Math.random() * 3,
-        color: ['#ffd54a', '#ff8f00', '#ff5252', '#fff3e0', '#5d4037'][i % 5],
+        color: pal[i % pal.length],
       });
     }
+    // 1) core flash
+    flashes.push({ x, y, r: radius * 1.3, life: 0.09, max: 0.09 });
+    // 2) shockwave ring
+    rings.push({ x, y, r: radius * 0.4, maxR: radius * 2.4, life: 0.35, max: 0.35 });
+    // 3) lingering smoke
+    const ns = Math.min(18, 4 + Math.round(radius / 3));
+    for (let i = 0; i < ns; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const d = Math.random() * radius * 0.6;
+      smoke.push({
+        x: x + Math.cos(a) * d, y: y + Math.sin(a) * d,
+        vx: (Math.random() - 0.5) * 14, vy: 0,
+        r: 3 + Math.random() * radius * 0.25, grow: 6 + Math.random() * 8,
+        life: 1.4 + Math.random() * 1.2, max: 2.6,
+        shade: 70 + Math.floor(Math.random() * 50),
+      });
+    }
+    // 4) scorch mark on the ground
+    if (scorches.length > 80) scorches.shift();
+    const sc = { x: Math.round(x), y: Math.round(y), r: Math.round(radius * 1.35 + 3), seed: (Math.random() * 1e9) | 0 };
+    scorches.push(sc);
+    if (!terrainDirty) paintScorch(terrainCanvas.getContext('2d'), sc);
+    // 5) brief hit-stop on large blasts
+    if (radius >= 18) hitStop = Math.max(hitStop, 0.05);
     shake = Math.max(shake, Math.min(14, radius * 0.35));
   }
 
@@ -167,8 +224,8 @@ export function createRenderer(canvas) {
   }
 
   function updateParticles(dt, g) {
+    if (hitStop > 0) { hitStop -= dt; return; } // freeze effects for a punchy beat
     for (const p of particles) {
-      // debris also falls toward the planet center
       const dx = g.cx - p.x;
       const dy = g.cy - p.y;
       const d = Math.hypot(dx, dy) || 1;
@@ -178,46 +235,153 @@ export function createRenderer(canvas) {
       p.y += p.vy * dt;
       p.life -= dt;
     }
-    for (let i = particles.length - 1; i >= 0; i--) if (particles[i].life <= 0) particles.splice(i, 1);
+    for (const s of smoke) {
+      // smoke rises away from the planet center
+      const dx = s.x - g.cx, dy = s.y - g.cy;
+      const d = Math.hypot(dx, dy) || 1;
+      s.x += (s.vx + 18 * dx / d) * dt;
+      s.y += (s.vy + 18 * dy / d) * dt;
+      s.vx *= 0.98;
+      s.r += s.grow * dt;
+      s.life -= dt;
+    }
+    for (const f of flashes) f.life -= dt;
+    for (const r of rings) r.life -= dt;
+    for (const arr of [particles, smoke, flashes, rings]) {
+      for (let i = arr.length - 1; i >= 0; i--) if (arr[i].life <= 0) arr.splice(i, 1);
+    }
     shake = Math.max(0, shake - dt * 30);
   }
 
-  // Space background: dark sky, stars, a distant sun, drifting clouds.
-  function drawSky(t) {
-    const grad = ctx.createLinearGradient(0, 0, 0, WORLD_H);
-    grad.addColorStop(0, '#050818');
-    grad.addColorStop(0.55, '#0d1440');
-    grad.addColorStop(1, '#1b2a55');
-    ctx.fillStyle = grad;
-    ctx.fillRect(0, 0, WORLD_W, WORLD_H);
-    // stars (some twinkle)
-    for (const s of stars) {
-      const a = 0.5 + 0.5 * Math.sin(t * 2 + s.tw);
-      ctx.fillStyle = `rgba(255,255,255,${(0.35 + 0.65 * a).toFixed(3)})`;
-      ctx.fillRect(Math.round(s.x), Math.round(s.y), s.s, s.s);
+  function drawEffects() {
+    // smoke underneath the sparks
+    for (const s of smoke) {
+      const a = Math.max(0, s.life / s.max) * 0.45;
+      ctx.fillStyle = `rgba(${s.shade},${s.shade},${s.shade + 8},${a.toFixed(3)})`;
+      ctx.beginPath();
+      ctx.arc(Math.round(s.x), Math.round(s.y), Math.round(s.r), 0, Math.PI * 2);
+      ctx.fill();
     }
-    // distant sun
-    ctx.fillStyle = '#fff7d6';
-    ctx.fillRect(WORLD_W - 120, 50, 34, 34);
-    ctx.fillStyle = '#ffeeaa';
-    ctx.fillRect(WORLD_W - 114, 56, 22, 22);
-    // clouds
-    for (const cl of clouds) {
-      const cx = ((cl.x + t * 4 * cl.s) % (WORLD_W + 80)) - 40;
-      ctx.globalAlpha = 0.5;
-      ctx.drawImage(cloud, Math.round(cx), cl.y, 48 * cl.s, 20 * cl.s);
-      ctx.globalAlpha = 1;
+    for (const r of rings) {
+      const k = 1 - r.life / r.max;
+      const rad = r.r + (r.maxR - r.r) * k;
+      ctx.strokeStyle = `rgba(255,240,200,${(0.8 * (1 - k)).toFixed(3)})`;
+      ctx.lineWidth = Math.max(1, Math.round(3 * (1 - k)));
+      ctx.beginPath();
+      ctx.arc(Math.round(r.x), Math.round(r.y), Math.round(rad), 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    for (const p of particles) {
+      ctx.globalAlpha = Math.max(0, p.life / p.max);
+      ctx.fillStyle = p.color;
+      ctx.fillRect(Math.round(p.x), Math.round(p.y), Math.ceil(p.size), Math.ceil(p.size));
+    }
+    ctx.globalAlpha = 1;
+    for (const f of flashes) {
+      const a = Math.max(0, f.life / f.max);
+      const gr = ctx.createRadialGradient(f.x, f.y, 0, f.x, f.y, f.r);
+      gr.addColorStop(0, `rgba(255,255,255,${a.toFixed(3)})`);
+      gr.addColorStop(0.5, `rgba(255,230,140,${(a * 0.8).toFixed(3)})`);
+      gr.addColorStop(1, 'rgba(255,200,80,0)');
+      ctx.fillStyle = gr;
+      ctx.beginPath();
+      ctx.arc(f.x, f.y, f.r, 0, Math.PI * 2);
+      ctx.fill();
     }
   }
 
-  // Tanks stand radially on the curved surface: rotated so their "up" points away
-  // from the planet center.
+  // Projectile trails: kept per projectile object, drawn as fading dots.
+  const TRAIL_STYLE = {
+    missile: { len: 22, color: '200,200,210', size: 2, puff: true },
+    napalm: { len: 14, color: '255,120,20', size: 2 },
+    default: { len: 16, color: '255,240,200', size: 1 },
+  };
+  function updateAndDrawTrails(projectiles, t) {
+    for (const p of projectiles) {
+      const st = TRAIL_STYLE[p.type] || TRAIL_STYLE.default;
+      let tr = trails.get(p);
+      if (!tr) { tr = []; trails.set(p, tr); }
+      const last = tr[tr.length - 1];
+      // only record when it actually moved (parked projectiles keep a static tail)
+      if (!last || Math.abs(last.x - p.x) + Math.abs(last.y - p.y) > 1.5) {
+        tr.push({ x: p.x, y: p.y });
+        if (tr.length > st.len) tr.shift();
+      }
+      for (let i = 0; i < tr.length; i++) {
+        const k = (i + 1) / tr.length;
+        const pt = tr[i];
+        if (st.puff) {
+          const r = 1 + (1 - k) * 3;
+          ctx.fillStyle = `rgba(${st.color},${(0.5 * k).toFixed(3)})`;
+          ctx.beginPath();
+          ctx.arc(Math.round(pt.x), Math.round(pt.y), r, 0, Math.PI * 2);
+          ctx.fill();
+        } else {
+          let x = pt.x, y = pt.y;
+          if (p.type === 'napalm') y += Math.sin(t * 30 + i) * 0.8; // drippy wobble
+          ctx.fillStyle = `rgba(${st.color},${(0.75 * k).toFixed(3)})`;
+          ctx.fillRect(Math.round(x), Math.round(y), st.size, st.size);
+        }
+      }
+    }
+  }
+
+  // Space background: gradient, nebulae, parallax stars, glowing sun.
+  function drawSky(t) {
+    const grad = ctx.createLinearGradient(0, 0, 0, WORLD_H);
+    grad.addColorStop(0, '#050818');
+    grad.addColorStop(0.55, '#0b1036');
+    grad.addColorStop(1, '#141f48');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, WORLD_W, WORLD_H);
+    for (const n of nebulae) {
+      const gr = ctx.createRadialGradient(n.x, n.y, 0, n.x, n.y, n.r);
+      gr.addColorStop(0, `rgba(${n.c},0.16)`);
+      gr.addColorStop(1, `rgba(${n.c},0)`);
+      ctx.fillStyle = gr;
+      ctx.fillRect(n.x - n.r, n.y - n.r, n.r * 2, n.r * 2);
+    }
+    for (const s of stars) {
+      const drift = t * (s.layer ? 2.5 : 0.8);
+      const x = (s.x + drift) % WORLD_W;
+      const a = 0.5 + 0.5 * Math.sin(t * 2 + s.tw);
+      ctx.fillStyle = `rgba(255,255,255,${(0.35 + 0.65 * a).toFixed(3)})`;
+      ctx.fillRect(Math.round(x), Math.round(s.y), s.s, s.s);
+    }
+    // sun with soft glow + pixel disc
+    const sx = WORLD_W - 103, sy = 67;
+    const glow = ctx.createRadialGradient(sx, sy, 6, sx, sy, 70);
+    glow.addColorStop(0, 'rgba(255,240,180,0.55)');
+    glow.addColorStop(0.4, 'rgba(255,200,120,0.15)');
+    glow.addColorStop(1, 'rgba(255,200,120,0)');
+    ctx.fillStyle = glow;
+    ctx.fillRect(sx - 70, sy - 70, 140, 140);
+    ctx.fillStyle = '#fff7d6';
+    ctx.beginPath(); ctx.arc(sx, sy, 15, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#ffeeaa';
+    ctx.beginPath(); ctx.arc(sx + 2, sy + 2, 10, 0, Math.PI * 2); ctx.fill();
+  }
+
+  // Glowing atmosphere rim around the planet, drawn behind the terrain.
+  function drawAtmosphere(g, t) {
+    const pulse = 0.04 * Math.sin(t * 0.8);
+    const inner = g.R - 10, outer = g.R + 60;
+    const gr = ctx.createRadialGradient(g.cx, g.cy, inner, g.cx, g.cy, outer);
+    gr.addColorStop(0, `rgba(120,200,255,${(0.42 + pulse).toFixed(3)})`);
+    gr.addColorStop(0.3, 'rgba(90,150,255,0.18)');
+    gr.addColorStop(1, 'rgba(60,90,200,0)');
+    ctx.fillStyle = gr;
+    ctx.beginPath();
+    ctx.arc(g.cx, g.cy, outer, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
   function drawTank(t, g) {
     const sprite = getTankSprite(t.player.color);
     if (!sprite) return;
     const w = sprite.width, h = sprite.height;
     const up = tankUp(t, g);
-    const tilt = columnAngle(t.x, g); // surface angle from vertical (matches the settle pad)
+    const tilt = columnAngle(t.x, g);
     ctx.save();
     ctx.translate(Math.round(t.x), Math.round(t.y));
     ctx.rotate(tilt);
@@ -228,7 +392,6 @@ export function createRenderer(canvas) {
       ctx.drawImage(sprite, -w / 2, -h);
     }
     ctx.restore();
-    // hp bar, offset radially above the tank
     const bw = 26;
     const bx = t.x + up.x * (h + 8) - bw / 2;
     const by = t.y + up.y * (h + 8);
@@ -236,7 +399,6 @@ export function createRenderer(canvas) {
     ctx.fillRect(Math.round(bx), Math.round(by), bw, 4);
     ctx.fillStyle = t.hp > 50 ? '#69f0ae' : t.hp > 25 ? '#ffd54a' : '#ff5252';
     ctx.fillRect(Math.round(bx) + 1, Math.round(by) + 1, Math.max(0, (bw - 2) * (t.hp / 100)), 2);
-    // shield bubble
     if (t.shield) {
       ctx.strokeStyle = 'rgba(79,195,247,0.9)';
       ctx.lineWidth = 2;
@@ -246,8 +408,6 @@ export function createRenderer(canvas) {
     }
   }
 
-  // Aim indicator: only shows the barrel direction in the tank's local frame
-  // (no trajectory preview, no landing marker). A short line with an arrowhead.
   function drawAimGuide(state, g) {
     const tank = state.tanks[state.current];
     if (!tank || !tank.alive || state.phase !== 'aim') return;
@@ -262,7 +422,6 @@ export function createRenderer(canvas) {
     ctx.moveTo(Math.round(m.x), Math.round(m.y));
     ctx.lineTo(Math.round(ex), Math.round(ey));
     ctx.stroke();
-    // arrowhead
     const ha = Math.atan2(ey - m.y, ex - m.x);
     ctx.beginPath();
     ctx.moveTo(Math.round(ex), Math.round(ey));
@@ -272,70 +431,33 @@ export function createRenderer(canvas) {
     ctx.stroke();
   }
 
-  // Draw upgrades (construction markers + completed)
-  function drawUpgrades(state, g, t) {
-    if (!state.upgrades) return;
-    const size = upgradeSizePx();
-    for (const u of state.upgrades) {
-      const sprite = getUpgradeSprite(u.weaponId);
-      const x = Math.round(u.x - size / 2);
-      const y = Math.round(u.y - size);
-      if (isReady(sprite)) {
-        ctx.drawImage(sprite, x, y, Math.round(size), Math.round(size));
-      } else {
-        ctx.fillStyle = '#9e9e9e';
-        ctx.fillRect(x, y, Math.round(size), Math.round(size));
-      }
-      if (!u.complete) {
-        // Under construction: draw a marker with remaining turns
-        ctx.fillStyle = 'rgba(255,213,74,0.9)';
-        ctx.font = 'bold 10px monospace';
-        ctx.textAlign = 'center';
-        ctx.fillText(String(u.remainingTurns), Math.round(u.x), Math.round(u.y - size - 4));
-        ctx.strokeStyle = 'rgba(255,213,74,0.6)';
-        ctx.lineWidth = 1;
-        ctx.strokeRect(x - 1, y - 1, Math.round(size) + 2, Math.round(size) + 2);
-      }
-    }
-  }
-
   function draw(state, t, dt) {
     const g = state.planet || planetGeometry(state.width, state.height);
     updateParticles(dt, g);
-    if (terrainDirty) redrawTerrain(state.heights, g);
+    if (terrainDirty || state.heights !== lastHeights && lastHeights === null) redrawTerrain(state.heights, g);
     ctx.save();
-    if (shake > 0) ctx.translate((Math.random() - 0.5) * shake, (Math.random() - 0.5) * shake);
+    // integer shake offsets keep pixel art crisp
+    if (shake > 0) ctx.translate(Math.round((Math.random() - 0.5) * shake), Math.round((Math.random() - 0.5) * shake));
     drawSky(t);
+    drawAtmosphere(g, t);
     ctx.drawImage(terrainCanvas, 0, 0);
 
-    // fires (napalm): 3 flicker frames, 10x12, bottom-anchored
     for (const f of state.fires) {
-      const flick = 2 + Math.sin(t * 20 + f.x) * 2; // 0..4
+      const flick = 2 + Math.sin(t * 20 + f.x) * 2;
       const frame = SPRITES.fire[Math.round(flick / 2)];
       drawSprite(frame, f.x - 5, f.y - 12);
     }
 
-    // upgrades
-    drawUpgrades(state, g, t);
-
-    // tanks
     for (const tank of state.tanks) if (tank.alive) drawTank(tank, g);
 
-    // projectiles
+    updateAndDrawTrails(state.projectiles, t);
     for (const p of state.projectiles) {
       if (p.type === 'missile') drawSprite(SPRITES.missile, p.x - 5, p.y - 2);
       else drawSprite(p.type === 'napalm' ? SPRITES.napalm : SPRITES.shell, p.x - 2, p.y - 2);
     }
 
     drawAimGuide(state, g);
-
-    // particles
-    for (const p of particles) {
-      ctx.globalAlpha = Math.max(0, p.life / p.max);
-      ctx.fillStyle = p.color;
-      ctx.fillRect(Math.round(p.x), Math.round(p.y), Math.ceil(p.size), Math.ceil(p.size));
-    }
-    ctx.globalAlpha = 1;
+    drawEffects();
     ctx.restore();
   }
 
@@ -345,5 +467,6 @@ export function createRenderer(canvas) {
     spawnSparks,
     markTerrainDirty() { terrainDirty = true; },
     shakeNow(v) { shake = Math.max(shake, v); },
+    clearScorches() { scorches.length = 0; terrainDirty = true; },
   };
 }
