@@ -219,17 +219,17 @@ function impactProjectile(state, p) {
           return true; // still flying after a bounce
         }
       }
-      explode(state, p.x, p.y, p.radius, p.maxDamage);
+      explode(state, p.x, p.y, p.radius, p.maxDamage, { weapon: p.type });
       break;
     case 'bunker':
       if (p.drill > 0) {
         p.drill = 0;
         p.y += 46; // drill into the ground before detonating
       }
-      explode(state, p.x, p.y, p.radius, p.maxDamage);
+      explode(state, p.x, p.y, p.radius, p.maxDamage, { weapon: p.type });
       break;
     case 'napalm': {
-      explode(state, p.x, p.y, p.radius, p.maxDamage);
+      explode(state, p.x, p.y, p.radius, p.maxDamage, { weapon: p.type });
       const n = p.napalm || 5;
       for (let i = 0; i < n; i++) {
         const fx = p.x + (state.rng() * 2 - 1) * 44;
@@ -240,7 +240,7 @@ function impactProjectile(state, p) {
       break;
     }
     default: // shell, pellet, missile
-      explode(state, p.x, p.y, p.radius, p.maxDamage);
+      explode(state, p.x, p.y, p.radius, p.maxDamage, { weapon: p.type });
   }
   return false;
 }
