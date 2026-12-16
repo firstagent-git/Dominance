@@ -2,7 +2,7 @@
 import { WORLD_W, WORLD_H, generateTerrain, planetGeometry, placeSpawns, makeRng, surfaceY } from './terrain.js';
 import { stepProjectile, bounceProjectile, explode, settleTanks, checkFallout, TANK_HALF_H } from './physics.js';
 import { WEAPONS, getWeapon, fireWeapon, muzzlePosition, facingForAngle } from './weapons.js';
-import { createUpgrade, tickOwnerUpgrades, destroyUpgrade, removePlayerUpgrades, countCompleteUpgrades, isValidPlacement, upgradeSizePx } from './upgrades.js';
+import { createUpgrade, tickOwnerUpgrades, destroyUpgrade, removePlayerUpgrades, countCompleteUpgrades, isValidPlacement, upgradeSizePx, hitTestFire, hitTestExplosion, hitTestUpgrade } from './upgrades.js';
 
 export const TANK_HP = 100;
 
@@ -281,8 +281,22 @@ function updateFires(state) {
       }
     }
     // Napalm fires also damage upgrades they touch
-    if (state.upgrades) {
-      const { hitTestFire, destroyUpgrade } = require('./upgrades.js');
+    if (state.upgrades && state.upgrades.length > 0) {
+      const hitUpgrades = hitTestFire(state, f.x, f.y, 16);
+      for (const u of hitUpgrades) {
+        const ev = destroyUpgrade(state, u.id);
+        if (ev) {
+          state.events.push({ type: 'upgrade_destroyed', ...ev });
+          if (ev.weaponLost) {
+            const tank = state.tanks[ev.owner];
+            if (tank) {
+              tank.ammo[ev.weaponId] = 0;
+              tank.unlocked = tank.unlocked.filter((id) => id !== ev.weaponId);
+            }
+            state.events.push({ type: 'weapon_lost', weaponId: ev.weaponId, owner: ev.owner });
+          }
+        }
+      }
     }
     survivors.push(f);
   }
