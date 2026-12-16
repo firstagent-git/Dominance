@@ -2,7 +2,8 @@
 import { surfaceY, planetGeometry, makeRng, columnAngle, WORLD_W, WORLD_H } from './terrain.js';
 import { TANK_HALF_H } from './physics.js';
 import { muzzlePosition, launchDirection, tankUp } from './weapons.js';
-import { makeTankSprite, makeCloud, STRATA, strataBand, SPRITES, isReady } from './sprites.js';
+import { makeTankSprite, makeCloud, STRATA, strataBand, SPRITES, isReady, getUpgradeSprite } from './sprites.js';
+import { upgradeSizePx } from './upgrades.js';
 
 export function createRenderer(canvas) {
   const ctx = canvas.getContext('2d');
@@ -271,6 +272,33 @@ export function createRenderer(canvas) {
     ctx.stroke();
   }
 
+  // Draw upgrades (construction markers + completed)
+  function drawUpgrades(state, g, t) {
+    if (!state.upgrades) return;
+    const size = upgradeSizePx();
+    for (const u of state.upgrades) {
+      const sprite = getUpgradeSprite(u.weaponId);
+      const x = Math.round(u.x - size / 2);
+      const y = Math.round(u.y - size);
+      if (isReady(sprite)) {
+        ctx.drawImage(sprite, x, y, Math.round(size), Math.round(size));
+      } else {
+        ctx.fillStyle = '#9e9e9e';
+        ctx.fillRect(x, y, Math.round(size), Math.round(size));
+      }
+      if (!u.complete) {
+        // Under construction: draw a marker with remaining turns
+        ctx.fillStyle = 'rgba(255,213,74,0.9)';
+        ctx.font = 'bold 10px monospace';
+        ctx.textAlign = 'center';
+        ctx.fillText(String(u.remainingTurns), Math.round(u.x), Math.round(u.y - size - 4));
+        ctx.strokeStyle = 'rgba(255,213,74,0.6)';
+        ctx.lineWidth = 1;
+        ctx.strokeRect(x - 1, y - 1, Math.round(size) + 2, Math.round(size) + 2);
+      }
+    }
+  }
+
   function draw(state, t, dt) {
     const g = state.planet || planetGeometry(state.width, state.height);
     updateParticles(dt, g);
@@ -286,6 +314,9 @@ export function createRenderer(canvas) {
       const frame = SPRITES.fire[Math.round(flick / 2)];
       drawSprite(frame, f.x - 5, f.y - 12);
     }
+
+    // upgrades
+    drawUpgrades(state, g, t);
 
     // tanks
     for (const tank of state.tanks) if (tank.alive) drawTank(tank, g);
