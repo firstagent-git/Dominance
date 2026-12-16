@@ -1,7 +1,7 @@
 // Canvas renderer for the planet world. Visual only — all rules live in game.js.
 import { surfaceY, planetGeometry, makeRng, columnAngle, WORLD_W, WORLD_H } from './terrain.js';
 import { TANK_HALF_H } from './physics.js';
-import { muzzlePosition, launchDirection, tankUp } from './weapons.js';
+import { launchDirection, tankUp } from './weapons.js';
 import { makeTankSprite, STRATA, strataBand, SPRITES, isReady, getUpgradeSprite } from './sprites.js';
 import { upgradeSizePx, getValidPlacementXs } from './upgrades.js';
 
@@ -409,27 +409,32 @@ export function createRenderer(canvas) {
     }
   }
 
-  function drawAimGuide(state, g) {
-    const tank = state.tanks[state.current];
-    if (!tank || !tank.alive || state.phase !== 'aim') return;
-    const m = muzzlePosition(tank, state.aim.angle, g, state.heights, state.width);
-    const dir = launchDirection(tank, state.aim.angle, g);
-    const len = 30;
-    const ex = m.x + dir.x * len;
-    const ey = m.y + dir.y * len;
-    ctx.strokeStyle = 'rgba(255,255,255,0.9)';
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.moveTo(Math.round(m.x), Math.round(m.y));
-    ctx.lineTo(Math.round(ex), Math.round(ey));
-    ctx.stroke();
-    const ha = Math.atan2(ey - m.y, ex - m.x);
-    ctx.beginPath();
-    ctx.moveTo(Math.round(ex), Math.round(ey));
-    ctx.lineTo(Math.round(ex - 8 * Math.cos(ha - 0.5)), Math.round(ey - 8 * Math.sin(ha - 0.5)));
-    ctx.moveTo(Math.round(ex), Math.round(ey));
-    ctx.lineTo(Math.round(ex - 8 * Math.cos(ha + 0.5)), Math.round(ey - 8 * Math.sin(ha + 0.5)));
-    ctx.stroke();
+  // Barrel on every tank: the current tank's barrel follows the live aim angle
+  // during its turn; every tank keeps its last barrel position (t.barrelAngle)
+  // until its next turn, so the barrel never snaps back to a default.
+  function drawBarrels(state, g) {
+    const current = state.tanks[state.current];
+    for (const t of state.tanks) {
+      if (!t.alive) continue;
+      const aiming = t === current && state.phase === 'aim';
+      const angle = aiming ? state.aim.angle : (t.barrelAngle ?? 45);
+      const up = tankUp(t, g);
+      const dir = launchDirection(t, angle, g);
+      const bx = t.x + up.x * 8;
+      const by = t.y + up.y * 8;
+      const len = 24;
+      const w = 5;
+      ctx.save();
+      ctx.translate(Math.round(bx), Math.round(by));
+      ctx.rotate(Math.atan2(dir.y, dir.x));
+      ctx.fillStyle = aiming ? '#546e7a' : '#455a64';
+      ctx.fillRect(0, -Math.round(w / 2), len, w);
+      ctx.fillStyle = aiming ? '#90a4ae' : '#607d8b';
+      ctx.fillRect(0, -Math.round(w / 2), len, 2);
+      ctx.fillStyle = '#263238';
+      ctx.fillRect(len - 4, -Math.round(w / 2) - 1, 4, w + 2);
+      ctx.restore();
+    }
   }
 
   // Draw upgrades (construction markers + completed)
@@ -500,7 +505,7 @@ export function createRenderer(canvas) {
       else drawSprite(p.type === 'napalm' ? SPRITES.napalm : SPRITES.shell, p.x - 2, p.y - 2);
     }
 
-    drawAimGuide(state, g);
+    drawBarrels(state, g);
     drawEffects();
     ctx.restore();
   }
