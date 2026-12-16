@@ -1,6 +1,6 @@
 // Core game state machine. Pure module (no DOM) — unit-testable in Node.
 import { WORLD_W, WORLD_H, generateTerrain, planetGeometry, placeSpawns, makeRng, surfaceY } from './terrain.js';
-import { stepProjectile, bounceProjectile, explode, settleTanks, checkFallout, TANK_HALF_H } from './physics.js';
+import { stepProjectile, bounceProjectile, explode, settleTanks, checkFallout, TANK_HALF_W, TANK_HALF_H } from './physics.js';
 import { WEAPONS, getWeapon, fireWeapon, muzzlePosition, facingForAngle } from './weapons.js';
 import { createUpgrade, tickOwnerUpgrades, destroyUpgrade, removePlayerUpgrades, countCompleteUpgrades, isValidPlacement, upgradeSizePx, hitTestFire, hitTestExplosion, hitTestUpgrade } from './upgrades.js';
 
@@ -245,13 +245,39 @@ function impactProjectile(state, p) {
   return false;
 }
 
+// Direct hull collision: closest approach of the segment travelled this frame
+// to each tank's hull circle. Checking the whole segment (not just the end
+// point) means a fast missile can never tunnel through a tank between frames.
+function segmentHitsTank(state, x0, y0, x1, y1) {
+  const dx = x1 - x0;
+  const dy = y1 - y0;
+  const lenSq = dx * dx + dy * dy;
+  for (const t of state.tanks) {
+    if (!t.alive) continue;
+    const cx = t.x;
+    const cy = t.y - TANK_HALF_H;
+    let u = lenSq > 0 ? ((cx - x0) * dx + (cy - y0) * dy) / lenSq : 0;
+    u = Math.max(0, Math.min(1, u));
+    const px = x0 + dx * u;
+    const py = y0 + dy * u;
+    if (Math.hypot(px - cx, py - cy) <= TANK_HALF_W) return t;
+  }
+  return null;
+}
+
 function updateProjectiles(state, dt) {
   const survivors = [];
   for (const p of state.projectiles) {
     if (p.parked) { survivors.push(p); continue; }
     const remaining = p.flightSpeed == null ? Infinity : Math.max(0, p.flightSpeed * state.width - p.flightDistance);
+    const ox = p.x;
+    const oy = p.y;
     const res = stepProjectile(p, state.heights, state.width, state.height, state.wind, dt, remaining);
     p.flightDistance += res.distance || 0;
+    if (!res.hit && segmentHitsTank(state, ox, oy, p.x, p.y)) {
+      res.hit = true;
+      res.out = false;
+    }
     if (!res.hit) {
       if (res.budget) p.parked = true;
       survivors.push(p);
