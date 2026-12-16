@@ -104,7 +104,7 @@ export function bounceProjectile(p, heights, width, height = 540, restitution = 
 
 // Explosion: carve a crater (bigger than the damage radius, scaled by weapon size)
 // and damage tanks with linear falloff. Returns list of damage events.
-export function explode(state, cx, cy, radius, maxDamage, { carve = true } = {}) {
+export function explode(state, cx, cy, radius, maxDamage, { carve = true, weapon } = {}) {
   const events = [];
   if (carve) carveCircle(state.heights, state.width, cx, cy, radius * 1.35, state.height);
   for (const t of state.tanks) {
@@ -139,7 +139,7 @@ export function explode(state, cx, cy, radius, maxDamage, { carve = true } = {})
       }
     }
   }
-  events.push({ type: 'explosion', x: cx, y: cy, radius });
+  events.push({ type: 'explosion', x: cx, y: cy, radius, weapon });
   if (state.events) state.events.push(...events); // notify renderer/audio even on ground-only hits
   return events;
 }
