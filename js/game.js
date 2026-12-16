@@ -2,6 +2,7 @@
 import { WORLD_W, WORLD_H, generateTerrain, planetGeometry, placeSpawns, makeRng, surfaceY } from './terrain.js';
 import { stepProjectile, bounceProjectile, explode, settleTanks, checkFallout, TANK_HALF_H } from './physics.js';
 import { WEAPONS, getWeapon, fireWeapon, muzzlePosition, facingForAngle } from './weapons.js';
+import { createUpgrade, tickOwnerUpgrades, destroyUpgrade, removePlayerUpgrades, countCompleteUpgrades, isValidPlacement, upgradeSizePx } from './upgrades.js';
 
 export const TANK_HP = 100;
 
@@ -25,12 +26,21 @@ export function createGame({ playerConfigs, seed = 1, width = WORLD_W, height = 
   const spots = placeSpawns(heights, width, height, rng, players.length, minSpawnDist);
   const tanks = players.map((p, i) => {
     const spot = spots[i];
+    // Only weapons that start unlocked have ammo; others start at 0.
     const ammo = {};
-    for (const w of WEAPONS) ammo[w.id] = w.ammo;
+    const unlocked = [];
+    for (const w of WEAPONS) {
+      if (w.startsUnlocked) {
+        ammo[w.id] = w.ammo;
+        unlocked.push(w.id);
+      } else {
+        ammo[w.id] = 0;
+      }
+    }
     return {
       index: p.index, player: p, x: spot.x, y: spot.y, hp: TANK_HP,
       alive: true, facing: rng() < 0.5 ? -1 : 1, shield: false,
-      weapon: 'shell', ammo, counted: false,
+      weapon: 'shell', ammo, unlocked, counted: false,
     };
   });
   const state = {
@@ -39,12 +49,13 @@ export function createGame({ playerConfigs, seed = 1, width = WORLD_W, height = 
     phase: 'aim', // 'aim' | 'resolving' | 'gameover'
     current: 0, turn: 1, round: 1,
     wind: 0,
-    projectiles: [], fires: [],
+    projectiles: [], fires: [], upgrades: [],
     events: [],
     aim: { angle: 45, power: 60 },
     winner: null, draw: false,
     lastShot: null,
     terrainChanged: false,
+    weapons: WEAPONS,
   };
   newWind(state);
   return state;
@@ -87,6 +98,24 @@ export function advanceTurn(state) {
   t.shield = false; // shield lasts until the owner's next turn
   state.phase = 'aim';
   state.aim = { angle: 45, power: 60 };
+  // Tick build countdown for the new current player's upgrades
+  const upgradeEvents = tickOwnerUpgrades(state, idx);
+  for (const ue of upgradeEvents) {
+    if (ue.type === 'upgrade_complete') {
+      const w = getWeapon(ue.weaponId);
+      const tank = state.tanks[ue.owner];
+      if (tank && w) {
+        // Add full config ammo on top of remaining ammo
+        if (tank.ammo[ue.weaponId] !== Infinity) {
+          tank.ammo[ue.weaponId] += w.ammo;
+        }
+        if (!tank.unlocked.includes(ue.weaponId)) {
+          tank.unlocked.push(ue.weaponId);
+        }
+        state.events.push({ type: 'upgrade_complete', weaponId: ue.weaponId, owner: ue.owner, x: ue.upgrade.x, y: ue.upgrade.y });
+      }
+    }
+  }
   newWind(state);
 }
 
@@ -95,8 +124,47 @@ export function selectWeapon(state, weaponId) {
   if (!t || state.phase !== 'aim') return false;
   const w = getWeapon(weaponId);
   if (!w) return false;
+  // Only allow selecting unlocked weapons with ammo
+  if (!t.unlocked.includes(weaponId)) return false;
   if (t.ammo[weaponId] <= 0) return false;
   t.weapon = weaponId;
+  return true;
+}
+
+// Get the list of buildable weapons for the current tank.
+export function getBuildableWeapons(state) {
+  const t = currentTank(state);
+  if (!t) return [];
+  return WEAPONS.filter((w) => w.buildable);
+}
+
+// Check if the current player can start a build this turn.
+export function canBuild(state) {
+  const t = currentTank(state);
+  if (!t || state.phase !== 'aim') return false;
+  // One build per turn: check if a build was already started this turn
+  if (state.buildUsedThisTurn) return false;
+  return true;
+}
+
+// Start building an upgrade at position x. Uses the whole turn.
+export function build(state, weaponId, x) {
+  const t = currentTank(state);
+  if (!t || state.phase !== 'aim') return false;
+  if (state.buildUsedThisTurn) return false;
+  const w = getWeapon(weaponId);
+  if (!w || !w.buildable) return false;
+  const size = upgradeSizePx();
+  if (!isValidPlacement(state, t, x, size)) return false;
+  
+  state.buildUsedThisTurn = true;
+  const upgrade = createUpgrade(state, t.index, weaponId, x);
+  state.events.push({ type: 'build_start', weaponId, owner: t.index, x: upgrade.x, y: upgrade.y, remainingTurns: upgrade.remainingTurns });
+  
+  // Building uses the whole turn
+  resumeOwnedProjectiles(state, t.index);
+  if (hasActiveProjectiles(state)) state.phase = 'resolving';
+  else endTurn(state);
   return true;
 }
 
@@ -113,6 +181,7 @@ export function fire(state, { angle, power } = {}) {
   const t = currentTank(state);
   if (!t || state.phase !== 'aim') return false;
   const weapon = getWeapon(t.weapon);
+  if (!t.unlocked.includes(weapon.id)) return false;
   if (t.ammo[weapon.id] <= 0) return false;
   resumeOwnedProjectiles(state, t.index);
   if (angle !== undefined) state.aim.angle = angle;
@@ -211,6 +280,10 @@ function updateFires(state) {
         }
       }
     }
+    // Napalm fires also damage upgrades they touch
+    if (state.upgrades) {
+      const { hitTestFire, destroyUpgrade } = require('./upgrades.js');
+    }
     survivors.push(f);
   }
   state.fires = survivors;
@@ -224,6 +297,11 @@ function resolveKills(state) {
       t.counted = true;
       const p = t.player;
       p.alive = false;
+      // Remove all upgrades owned by this player
+      const removed = removePlayerUpgrades(state, t.index);
+      for (const u of removed) {
+        state.events.push({ type: 'upgrade_destroyed', x: u.x, y: u.y, weaponId: u.weaponId, owner: u.owner, wasComplete: u.complete });
+      }
       state.events.push({ type: 'eliminated', player: p.index, tank: t.index, x: t.x, y: t.y - 20, fell: !!t.fellOut });
     }
   }
@@ -253,6 +331,7 @@ function endGame(state) {
 function endTurn(state) {
   resolveKills(state);
   if (checkWin(state)) return;
+  state.buildUsedThisTurn = false;
   advanceTurn(state);
 }
 
