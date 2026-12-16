@@ -7,6 +7,7 @@
 //   { kind: 'shield', tank }           — defensive buff until the owner's next turn
 
 import { planetGeometry, isSolid, WORLD_W, WORLD_H } from './terrain.js';
+import { TANK_HALF_H } from './physics.js';
 import { WEAPON_CONFIG } from './config/weapons.config.js';
 
 export const WEAPONS = WEAPON_CONFIG.map((w) => ({
@@ -59,15 +60,17 @@ export function aimAngleAt(tank, tx, ty, planet) {
   return Math.max(0, Math.min(180, (ang * 180) / Math.PI));
 }
 
-// Muzzle position: 10px above the tank base along local up, 20px along the barrel.
-// On steep slopes the fixed offset can end up inside the ground, so when terrain
-// data is provided the muzzle is walked outward along the barrel until it is in
-// free space (a shell must never start buried in the hillside).
+// Muzzle position: at the tip of the barrel, which is mounted on top of the hull
+// (TANK_HALF_H * 2 - 1 along local up) and 24px long along the aim direction — the
+// same spot the renderer draws the barrel at. On steep slopes the fixed offset
+// can end up inside the ground, so when terrain data is provided the muzzle is
+// walked outward along the barrel until it is in free space (a shell must never
+// start buried in the hillside).
 export function muzzlePosition(tank, angleDeg, planet = planetGeometry(WORLD_W, WORLD_H), heights = null, width = WORLD_W) {
   const up = tankUp(tank, planet);
   const dir = launchDirection(tank, angleDeg, planet);
-  let mx = tank.x + up.x * 10 + dir.x * 20;
-  let my = tank.y + up.y * 10 + dir.y * 20;
+  let mx = tank.x + up.x * (TANK_HALF_H * 2 - 1) + dir.x * 24;
+  let my = tank.y + up.y * (TANK_HALF_H * 2 - 1) + dir.y * 24;
   if (heights) {
     for (let i = 0; i < 20 && isSolid(heights, width, mx, my); i++) {
       mx += dir.x * 2;
