@@ -85,9 +85,27 @@ function makeUpgradeFallback(name) {
   return c;
 }
 
+// Some PNGs are exported without an alpha channel and carry a white background.
+// Key out near-white pixels to transparent so the sprite blends into the scene.
+function keyOutNearWhite(img, threshold = 240) {
+  const c = makeCanvas(img.naturalWidth, img.naturalHeight);
+  const g = c.getContext('2d');
+  g.drawImage(img, 0, 0);
+  const d = g.getImageData(0, 0, c.width, c.height);
+  for (let i = 0; i < d.data.length; i += 4) {
+    if (d.data[i] >= threshold && d.data[i + 1] >= threshold && d.data[i + 2] >= threshold) {
+      d.data[i + 3] = 0;
+    }
+  }
+  g.putImageData(d, 0, 0);
+  return c;
+}
+
 export const UPGRADE_SPRITES = {};
 for (const name of UPGRADE_SPRITE_NAMES) {
-  const img = loadImage(name, (s) => { UPGRADE_SPRITES[name] = s; });
+  const img = new Image();
+  img.src = new URL(`../assets/sprites/${name}.png`, import.meta.url).href;
+  img.onload = () => { UPGRADE_SPRITES[name] = keyOutNearWhite(img); };
   img.onerror = () => { UPGRADE_SPRITES[name] = makeUpgradeFallback(name); };
   UPGRADE_SPRITES[name] = img;
 }
