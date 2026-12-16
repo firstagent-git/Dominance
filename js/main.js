@@ -138,6 +138,7 @@ function startGame(configs) {
     seed: (Math.random() * 2 ** 31) | 0,
   });
   window.__game = state; // debug/testing handle
+  if (renderer.clearScorches) renderer.clearScorches(); // fresh ground for every new match
   menuEl.classList.add('hidden');
   overEl.classList.add('hidden');
   hudEl.classList.remove('hidden');
@@ -184,11 +185,19 @@ function refreshHud() {
 }
 
 // ---------- event → AV wiring ----------
+// Map a projectile type to the explosion colour theme understood by the renderer.
+function explosionKind(type) {
+  if (type === 'bunker') return 'bunker';
+  if (type === 'napalm') return 'napalm';
+  if (type === 'pellet') return 'shotgun';
+  return undefined;
+}
+
 function handleEvents(events) {
   for (const e of events) {
     switch (e.type) {
       case 'explosion':
-        renderer.spawnExplosion(e.x, e.y, e.radius);
+        renderer.spawnExplosion(e.x, e.y, e.radius, explosionKind(e.weapon));
         audio.explosion(Math.min(2, 0.6 + e.radius / 25));
         renderer.markTerrainDirty();
         break;
