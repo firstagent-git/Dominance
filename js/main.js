@@ -6,6 +6,7 @@ import { createRenderer } from './render.js';
 import { createAudio } from './audio.js';
 import { createInput } from './input.js';
 import { makeWeaponIcon } from './sprites.js';
+import { getValidPlacementXs, upgradeSizePx } from './upgrades.js';
 
 const canvas = document.getElementById('game');
 const renderer = createRenderer(canvas);
@@ -146,6 +147,7 @@ function startGame(configs) {
   cpuTimer = 0;
   charging = false;
   buildMode = null;
+  if (state) state.buildPreview = null;
   buildWeaponBarAmmo();
   refreshHud();
 }
@@ -282,17 +284,27 @@ function handleHumanInput(dt) {
       refreshHud();
     }
   }
-  if (buildMode && input.pressedOnce('Escape')) { buildMode = null; refreshHud(); }
+  if (state) state.buildPreview = buildMode;
+  if (buildMode && input.pressedOnce('Escape')) { buildMode = null; if (state) state.buildPreview = null; refreshHud(); }
   if (input.consumeClick()) {
     charging = false;
     if (buildMode) {
       const t = currentTank(state);
       if (t) {
-        const x = Math.round(input.mouse.x);
-        if (build(state, buildMode, x)) {
-          buildMode = null;
-          turnTimeLeft = TURN_SECONDS;
-          refreshHud();
+        // Snap to the nearest valid placement x so a click always lands
+        // somewhere legal within range (instead of silently failing).
+        const size = upgradeSizePx();
+        const validXs = getValidPlacementXs(state, t, size);
+        if (validXs.length > 0) {
+          const mx = input.mouse.x;
+          let best = validXs[0];
+          for (const vx of validXs) if (Math.abs(vx - mx) < Math.abs(best - mx)) best = vx;
+          if (build(state, buildMode, best)) {
+            buildMode = null;
+            state.buildPreview = null;
+            turnTimeLeft = TURN_SECONDS;
+            refreshHud();
+          }
         }
       }
     } else {
