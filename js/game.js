@@ -40,6 +40,7 @@ export function createGame({ playerConfigs, seed = 1, width = WORLD_W, height = 
     return {
       index: p.index, player: p, x: spot.x, y: spot.y, hp: TANK_HP,
       alive: true, facing: rng() < 0.5 ? -1 : 1, shield: false,
+      barrelAngle: 45,
       weapon: 'shell', ammo, unlocked, counted: false,
     };
   });
@@ -97,7 +98,8 @@ export function advanceTurn(state) {
   const t = state.tanks[idx];
   t.shield = false; // shield lasts until the owner's next turn
   state.phase = 'aim';
-  state.aim = { angle: 45, power: 60 };
+  // Remember this tank's barrel position from its previous turn.
+  state.aim = { angle: t.barrelAngle ?? 45, power: 60 };
   // Tick build countdown for the new current player's upgrades
   const upgradeEvents = tickOwnerUpgrades(state, idx);
   for (const ue of upgradeEvents) {
@@ -188,6 +190,7 @@ export function fire(state, { angle, power } = {}) {
   if (power !== undefined) state.aim.power = power;
   state.aim.angle = Math.max(0, Math.min(180, state.aim.angle));
   t.facing = facingForAngle(state.aim.angle);
+  t.barrelAngle = state.aim.angle;
   if (t.ammo[weapon.id] !== Infinity) t.ammo[weapon.id]--;
 
   const { effects, events } = fireWeapon(weapon, t, state.aim.angle, state.aim.power, state.planet, state.heights, state.width);
@@ -412,6 +415,7 @@ export function flipFacing(state) {
   if (!t || state.phase !== 'aim') return false;
   state.aim.angle = Math.max(0, Math.min(180, 180 - state.aim.angle));
   t.facing = facingForAngle(state.aim.angle);
+  t.barrelAngle = state.aim.angle;
   return true;
 }
 
@@ -426,6 +430,8 @@ export function chargePower(elapsedMs, cycleMs = 2200) {
 // Force-end the current turn without consuming ammo (used by the turn timer).
 export function forceSkip(state) {
   if (state.phase !== 'aim') return;
+  const t = currentTank(state);
+  if (t) t.barrelAngle = state.aim.angle;
   state.events.push({ type: 'skip', tank: state.current });
   resumeOwnedProjectiles(state, state.current);
   if (hasActiveProjectiles(state)) state.phase = 'resolving';
