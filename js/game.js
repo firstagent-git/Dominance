@@ -248,12 +248,15 @@ function impactProjectile(state, p) {
 // Direct hull collision: closest approach of the segment travelled this frame
 // to each tank's hull circle. Checking the whole segment (not just the end
 // point) means a fast missile can never tunnel through a tank between frames.
-function segmentHitsTank(state, x0, y0, x1, y1) {
+// The owner is ignored while the projectile is young: the muzzle starts within
+// a hull radius of its own tank, so the first frames would clip it otherwise.
+function segmentHitsTank(state, x0, y0, x1, y1, owner, age) {
   const dx = x1 - x0;
   const dy = y1 - y0;
   const lenSq = dx * dx + dy * dy;
   for (const t of state.tanks) {
     if (!t.alive) continue;
+    if (t.index === owner && age < 0.25) continue;
     const cx = t.x;
     const cy = t.y - TANK_HALF_H;
     let u = lenSq > 0 ? ((cx - x0) * dx + (cy - y0) * dy) / lenSq : 0;
@@ -274,7 +277,7 @@ function updateProjectiles(state, dt) {
     const oy = p.y;
     const res = stepProjectile(p, state.heights, state.width, state.height, state.wind, dt, remaining);
     p.flightDistance += res.distance || 0;
-    if (!res.hit && segmentHitsTank(state, ox, oy, p.x, p.y)) {
+    if (!res.hit && segmentHitsTank(state, ox, oy, p.x, p.y, p.owner, p.age)) {
       res.hit = true;
       res.out = false;
     }
