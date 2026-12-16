@@ -7,17 +7,20 @@
 //   { kind: 'shield', tank }           — defensive buff until the owner's next turn
 
 import { planetGeometry, isSolid, WORLD_W, WORLD_H } from './terrain.js';
+import { WEAPON_CONFIG } from './config/weapons.config.js';
 
-export const WEAPONS = [
-  { id: 'shell',   name: 'Shell',        ammo: Infinity, power: 1.0, flightSpeed: 0.35, desc: 'Standard explosive shell (unlimited)' },
-  { id: 'grenade', name: 'Grenade',      ammo: 5,  power: 0.85, flightSpeed: 0.25, desc: 'Bounces before exploding' },
-  { id: 'shotgun', name: 'Shotgun',      ammo: 4,  power: 0.9,  flightSpeed: null, desc: 'Three close-range pellets' },
-  { id: 'missile', name: 'Missile',      ammo: 3,  power: 0.7,  flightSpeed: 0.60, desc: 'Accelerates in flight' },
-  { id: 'bunker',  name: 'Bunker Buster', ammo: 2, power: 0.8,  flightSpeed: 0.25, desc: 'Drills into the ground, huge crater' },
-  { id: 'napalm',  name: 'Napalm',       ammo: 2,  power: 0.75, flightSpeed: 0.25, desc: 'Scatters burning fire' },
-  { id: 'shield',  name: 'Shield',       ammo: 3,  power: 0,    flightSpeed: null, desc: 'Blocks most damage until your next turn' },
-  { id: 'skip',    name: 'Skip Turn',    ammo: 5,  power: 0,    flightSpeed: null, desc: 'Pass' },
-];
+export const WEAPONS = WEAPON_CONFIG.map((w) => ({
+  id: w.id,
+  name: w.name,
+  ammo: w.ammo,
+  power: w.power,
+  flightSpeed: w.flightSpeed,
+  desc: w.desc,
+  startsUnlocked: w.startsUnlocked,
+  buildable: w.buildable,
+  buildTurns: w.buildTurns,
+  sprite: w.sprite,
+}));
 
 export function getWeapon(id) {
   return WEAPONS.find((w) => w.id === id) || WEAPONS[0];
