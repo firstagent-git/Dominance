@@ -164,6 +164,12 @@ html, body {
 .wbtn.active .ammo { color: #6b4a00; }
 .wbtn.empty { opacity: 0.45; }
 
-#btn-build { margin-left: 6px; background: #9ccc65; }
+#btn-build {
+  position: absolute;
+  bottom: 46px; left: 10px;
+  margin-left: 580px;
+  background: #9ccc65;
+  pointer-events: auto;
+}
 #btn-build:hover { background: #b2e07a; }
 #btn-build.active { background: #ffd54a; }

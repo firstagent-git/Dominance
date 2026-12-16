@@ -263,27 +263,31 @@ function handleHumanInput(dt) {
     charging = false;
     tryFire();
   }
-  if (input.consumeClick()) { charging = false; tryFire(); }
   if (input.pressedOnce('KeyB') && canBuild(state)) {
-    // Enter build mode: cycle through buildable weapons
     const buildable = getBuildableWeapons(state);
     if (buildable.length > 0) {
       const idx = buildable.findIndex(w => w.id === (buildMode || ''));
       const next = buildable[(idx + 1) % buildable.length];
       buildMode = next.id;
       audio.ui();
+      refreshHud();
     }
   }
-  if (buildMode && input.pressedOnce('Escape')) { buildMode = null; }
-  if (buildMode && input.consumeClick()) {
-    const t = currentTank(state);
-    if (t) {
-      const x = Math.round(input.mouse.x);
-      if (build(state, buildMode, x)) {
-        buildMode = null;
-        turnTimeLeft = TURN_SECONDS;
-        refreshHud();
+  if (buildMode && input.pressedOnce('Escape')) { buildMode = null; refreshHud(); }
+  if (input.consumeClick()) {
+    charging = false;
+    if (buildMode) {
+      const t = currentTank(state);
+      if (t) {
+        const x = Math.round(input.mouse.x);
+        if (build(state, buildMode, x)) {
+          buildMode = null;
+          turnTimeLeft = TURN_SECONDS;
+          refreshHud();
+        }
       }
+    } else {
+      tryFire();
     }
   }
   if (input.down('KeyM')) { input.keys.delete('KeyM'); const m = audio.toggleMute(); const b = el('btn-mute'); if (b) b.textContent = m ? '🔇' : '🔊'; }
