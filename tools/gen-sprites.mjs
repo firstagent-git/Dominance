@@ -73,3 +73,48 @@ new Img(7, 4).rect(3, 0, 4, 4, '#eceff1').rect(0, 2, 3, 1, '#ffd54a').save('proj
     .rect(2, 12 - 5 - k / 2, 6, 5, '#ffd54a')
     .save(`fire_${i}.png`);
 });
+
+// --- Upgrade sprites: one 16x16 PNG per buildable weapon ---
+// The on-map size is set by code (spriteScaleOfTank), not the PNG size, so these
+// are square icons with transparent backgrounds. Replace with real art freely.
+function upgradeIcon(name, draw) {
+  const img = new Img(16, 16);
+  draw(img);
+  img.save(name);
+}
+
+// Grenade: green sphere with a fuse
+upgradeIcon('upgrade_grenade.png', (g) => {
+  g.rect(3, 5, 10, 9, '#2e7d32').rect(4, 4, 8, 10, '#4caf50').rect(5, 3, 6, 11, '#66bb6a');
+  g.rect(7, 1, 2, 3, '#9e9e9e').rect(9, 0, 3, 2, '#ffd54a');
+});
+
+// Shotgun: brown double barrel
+upgradeIcon('upgrade_shotgun.png', (g) => {
+  g.rect(6, 1, 4, 12, '#5d4037').rect(7, 1, 2, 12, '#795548');
+  g.rect(4, 11, 8, 4, '#4e342e').rect(5, 13, 6, 2, '#3e2723');
+});
+
+// Missile: red dart with fins
+upgradeIcon('upgrade_missile.png', (g) => {
+  g.rect(7, 1, 3, 10, '#c62828').rect(8, 0, 1, 11, '#ef5350');
+  g.rect(4, 11, 9, 2, '#b71c1c').rect(5, 13, 3, 2, '#8e0000').rect(8, 13, 3, 2, '#8e0000');
+  g.rect(6, 14, 4, 1, '#ffd54a');
+});
+
+// Bunker Buster: grey bunker with a drill tip
+upgradeIcon('upgrade_bunker.png', (g) => {
+  g.rect(2, 4, 12, 10, '#607d8b').rect(3, 3, 10, 11, '#78909c').rect(4, 2, 8, 12, '#90a4ae');
+  g.rect(7, 14, 2, 2, '#37474f').rect(6, 15, 4, 1, '#263238');
+});
+
+// Napalm: orange flame
+upgradeIcon('upgrade_napalm.png', (g) => {
+  g.rect(4, 2, 8, 12, '#e64a19').rect(5, 4, 6, 10, '#ff7043').rect(6, 6, 4, 8, '#ffab40').rect(7, 9, 2, 5, '#ffd54a');
+});
+
+// Shield: blue shield
+upgradeIcon('upgrade_shield.png', (g) => {
+  g.rect(3, 2, 10, 3, '#1565c0').rect(2, 4, 12, 8, '#1e88e5').rect(3, 12, 10, 2, '#1565c0');
+  g.rect(5, 5, 6, 5, '#64b5f6');
+});

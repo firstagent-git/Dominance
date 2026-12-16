@@ -10,10 +10,6 @@ function makeCanvas(w, h) {
   return c;
 }
 
-// Expected on-screen size (px) of each sprite PNG. The tank is displayed
-// TANK_SCALE times bigger than the classic 26x18 sprite; the other sprites
-// keep their generated size. A PNG bigger than its expected size is
-// downscaled to exactly that size when it loads (see fitSprite).
 const TANK_BASE_W = 26;
 const TANK_BASE_H = 18;
 const SPRITE_SIZE = {
@@ -26,8 +22,6 @@ const SPRITE_SIZE = {
   fire_2: { w: 10, h: 12 },
 };
 
-// Downscale a loaded image to its expected on-screen size if the PNG is too
-// big. Returns a canvas when downscaling happened, otherwise the image itself.
 export function fitSprite(img, maxW, maxH) {
   const w = img.naturalWidth, h = img.naturalHeight;
   if (w <= maxW && h <= maxH) return img;
@@ -57,8 +51,6 @@ function loadImage(name, replace) {
   return img;
 }
 
-// A sprite is ready once its PNG has loaded; entries replaced by fitSprite are
-// canvases, which are always ready.
 export function isReady(sprite) {
   if (!sprite) return false;
   if (sprite instanceof HTMLCanvasElement) return true;
@@ -77,14 +69,58 @@ export const SPRITES = {
   ],
 };
 
-// Grey levels in tank_body.png -> shade factor applied to the player colour.
+// Upgrade sprites: one PNG per buildable weapon, with a drawn fallback.
+const UPGRADE_SPRITE_NAMES = ['upgrade_grenade', 'upgrade_shotgun', 'upgrade_missile', 'upgrade_bunker', 'upgrade_napalm', 'upgrade_shield'];
+const UPGRADE_FALLBACK_COLORS = { upgrade_grenade: '#4caf50', upgrade_shotgun: '#795548', upgrade_missile: '#f44336', upgrade_bunker: '#607d8b', upgrade_napalm: '#ff5722', upgrade_shield: '#2196f3' };
+
+function makeUpgradeFallback(name) {
+  const c = makeCanvas(16, 16);
+  const g = c.getContext('2d');
+  g.fillStyle = UPGRADE_FALLBACK_COLORS[name] || '#9e9e9e';
+  g.fillRect(2, 2, 12, 12);
+  g.fillStyle = 'rgba(255,255,255,0.4)';
+  g.fillRect(3, 3, 10, 3);
+  g.strokeStyle = '#000';
+  g.strokeRect(2, 2, 12, 12);
+  return c;
+}
+
+// Some PNGs are exported without an alpha channel and carry a white background.
+// Key out near-white pixels to transparent so the sprite blends into the scene.
+function keyOutNearWhite(img, threshold = 240) {
+  const c = makeCanvas(img.naturalWidth, img.naturalHeight);
+  const g = c.getContext('2d');
+  g.drawImage(img, 0, 0);
+  const d = g.getImageData(0, 0, c.width, c.height);
+  for (let i = 0; i < d.data.length; i += 4) {
+    if (d.data[i] >= threshold && d.data[i + 1] >= threshold && d.data[i + 2] >= threshold) {
+      d.data[i + 3] = 0;
+    }
+  }
+  g.putImageData(d, 0, 0);
+  return c;
+}
+
+export const UPGRADE_SPRITES = {};
+for (const name of UPGRADE_SPRITE_NAMES) {
+  const img = new Image();
+  img.src = new URL(`../assets/sprites/${name}.png`, import.meta.url).href;
+  img.onload = () => { UPGRADE_SPRITES[name] = keyOutNearWhite(img); };
+  img.onerror = () => { UPGRADE_SPRITES[name] = makeUpgradeFallback(name); };
+  UPGRADE_SPRITES[name] = img;
+}
+
+export function getUpgradeSprite(weaponId) {
+  const name = 'upgrade_' + weaponId;
+  const sprite = UPGRADE_SPRITES[name];
+  if (sprite && isReady(sprite)) return sprite;
+  const fbKey = '_fallback_' + weaponId;
+  if (!UPGRADE_SPRITES[fbKey]) UPGRADE_SPRITES[fbKey] = makeUpgradeFallback(name);
+  return UPGRADE_SPRITES[fbKey];
+}
+
 const SHADE_BY_GREY = { 70: 0.55, 128: 1, 173: 1.35 };
 
-// Tank sprite, facing right, tinted with the player colour `base`. The PNG
-// (downscaled to 34x23 by fitSprite when bigger) may have transparent rows
-// above and below the tank, so it is cropped to the visible rows: the canvas
-// bottom edge is the hull bottom, which render.js anchors at the tank's ground
-// position. Returns null until the PNG has loaded.
 export function makeTankSprite(base) {
   const { tankBody } = SPRITES;
   if (!isReady(tankBody)) return null;
@@ -117,14 +153,11 @@ export function makeTankSprite(base) {
   return c;
 }
 
-// Planet interior strata by depth below the surface (px), cutaway-diagram style:
-// thin rocky crust, orange upper mantle, thick dark-brown lower mantle, and a deep
-// orange-red inner core. `dark`/`light` are speckle variants used by the renderer.
 export const STRATA = [
-  { max: 6, base: '#a08b72', dark: '#8a7660', light: '#c0b09a' }, // crust
-  { max: 55, base: '#d97a3a', dark: '#c4652c', light: '#e8935a' }, // upper mantle
-  { max: 220, base: '#6d4a2f', dark: '#5a3a24', light: '#7f5a3a' }, // lower mantle
-  { max: Infinity, base: '#e0512a', dark: '#c23f1f', light: '#f26b3d' }, // inner core
+  { max: 6, base: '#a08b72', dark: '#8a7660', light: '#c0b09a' },
+  { max: 55, base: '#d97a3a', dark: '#c4652c', light: '#e8935a' },
+  { max: 220, base: '#6d4a2f', dark: '#5a3a24', light: '#7f5a3a' },
+  { max: Infinity, base: '#e0512a', dark: '#c23f1f', light: '#f26b3d' },
 ];
 
 export function strataBand(depth) {
@@ -132,7 +165,6 @@ export function strataBand(depth) {
   return STRATA[STRATA.length - 1];
 }
 
-// Pixel cloud
 export function makeCloud() {
   const c = makeCanvas(48, 20);
   const g = c.getContext('2d');
@@ -151,39 +183,20 @@ export function makeCloud() {
   return c;
 }
 
-// Weapon icons, 14x14, drawn per weapon id.
 export function makeWeaponIcon(id) {
   const c = makeCanvas(14, 14);
   const g = c.getContext('2d');
   g.fillStyle = '#e8ecff';
   switch (id) {
-    case 'shell':
-      g.fillRect(5, 3, 4, 8); g.fillRect(4, 10, 6, 2);
-      break;
-    case 'grenade':
-      g.fillRect(4, 6, 6, 6); g.fillRect(6, 3, 2, 3); g.fillRect(8, 2, 3, 2);
-      break;
-    case 'shotgun':
-      g.fillRect(6, 2, 2, 10); g.fillRect(3, 9, 8, 3);
-      break;
-    case 'missile':
-      g.fillRect(6, 1, 2, 9); g.fillRect(4, 8, 6, 2); g.fillRect(5, 11, 4, 2);
-      break;
-    case 'bunker':
-      g.fillRect(5, 2, 4, 10); g.fillRect(3, 1, 8, 2); g.fillRect(4, 12, 6, 2);
-      break;
-    case 'napalm':
-      g.fillRect(5, 2, 4, 10);
-      g.fillStyle = '#ff8f00'; g.fillRect(4, 3, 6, 4); g.fillStyle = '#ffd54a'; g.fillRect(5, 4, 4, 2);
-      break;
-    case 'shield':
-      g.fillRect(3, 2, 8, 2); g.fillRect(2, 4, 10, 7); g.fillRect(3, 11, 8, 2);
-      break;
-    case 'skip':
-      g.fillRect(3, 3, 2, 8); g.fillRect(5, 5, 6, 2);
-      break;
-    default:
-      g.fillRect(4, 4, 6, 6);
+    case 'shell': g.fillRect(5, 3, 4, 8); g.fillRect(4, 10, 6, 2); break;
+    case 'grenade': g.fillRect(4, 6, 6, 6); g.fillRect(6, 3, 2, 3); g.fillRect(8, 2, 3, 2); break;
+    case 'shotgun': g.fillRect(6, 2, 2, 10); g.fillRect(3, 9, 8, 3); break;
+    case 'missile': g.fillRect(6, 1, 2, 9); g.fillRect(4, 8, 6, 2); g.fillRect(5, 11, 4, 2); break;
+    case 'bunker': g.fillRect(5, 2, 4, 10); g.fillRect(3, 1, 8, 2); g.fillRect(4, 12, 6, 2); break;
+    case 'napalm': g.fillRect(5, 2, 4, 10); g.fillStyle = '#ff8f00'; g.fillRect(4, 3, 6, 4); g.fillStyle = '#ffd54a'; g.fillRect(5, 4, 4, 2); break;
+    case 'shield': g.fillRect(3, 2, 8, 2); g.fillRect(2, 4, 10, 7); g.fillRect(3, 11, 8, 2); break;
+    case 'skip': g.fillRect(3, 3, 2, 8); g.fillRect(5, 5, 6, 2); break;
+    default: g.fillRect(4, 4, 6, 6);
   }
   return c;
 }
@@ -191,11 +204,9 @@ export function makeWeaponIcon(id) {
 export function makeCrosshair() {
   const c = makeCanvas(20, 20);
   const g = c.getContext('2d');
-  g.strokeStyle = '#fff';
-  g.lineWidth = 2;
+  g.strokeStyle = '#fff'; g.lineWidth = 2;
   g.beginPath(); g.arc(10, 10, 7, 0, Math.PI * 2); g.stroke();
-  g.fillStyle = '#ff5252';
-  g.fillRect(9, 9, 2, 2);
+  g.fillStyle = '#ff5252'; g.fillRect(9, 9, 2, 2);
   return c;
 }
 
@@ -203,14 +214,7 @@ export function makeHeart(full) {
   const c = makeCanvas(12, 11);
   const g = c.getContext('2d');
   g.fillStyle = full ? '#ff5252' : 'rgba(255,255,255,0.25)';
-  const px = [
-    '.XX.XX.',
-    'XXXXXXX',
-    'XXXXXXX',
-    '.XXXXX.',
-    '..XXX..',
-    '...X...',
-  ];
+  const px = ['.XX.XX.', 'XXXXXXX', 'XXXXXXX', '.XXXXX.', '..XXX..', '...X...'];
   px.forEach((row, y) => {
     for (let x = 0; x < row.length; x++) if (row[x] === 'X') g.fillRect(x, y, 1, 1);
   });

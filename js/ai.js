@@ -3,6 +3,8 @@
 // Pure module (no DOM).
 import { stepProjectile, TANK_HALF_H } from './physics.js';
 import { getWeapon, launchDirection, muzzlePosition } from './weapons.js';
+import { build, canBuild } from './game.js';
+import { getValidPlacementXs, upgradeSizePx } from './upgrades.js';
 
 const MAX_SPEED = 620;
 
@@ -27,6 +29,40 @@ function simulate(state, x, y, vx, vy, target, wind, maxT = 8) {
   return best;
 }
 
+// Decide whether the CPU should build instead of shooting.
+// Returns a build action { build: weaponId, x } or null to shoot.
+export function chooseBuild(state, tank) {
+  if (!canBuild(state)) return null;
+  const enemies = state.tanks.filter((t) => t.alive && t.index !== tank.index);
+  if (enemies.length === 0) return null;
+  // Build when no enemy is in good shooting range
+  let nearest = Infinity;
+  for (const e of enemies) nearest = Math.min(nearest, Math.abs(e.x - tank.x));
+  if (nearest < 250) return null; // enemy in range, shoot instead
+  
+  // Choose the buildable weapon not yet unlocked with lowest build time
+  const buildable = state.weapons.filter((w) => w.buildable);
+  const candidates = buildable
+    .filter((w) => !tank.unlocked.includes(w.id) || tank.ammo[w.id] === 0)
+    .sort((a, b) => a.buildTurns - b.buildTurns);
+  if (candidates.length === 0) return null;
+  const weapon = candidates[0];
+  
+  // Place on the side away from enemies
+  const size = upgradeSizePx();
+  const validXs = getValidPlacementXs(state, tank, size);
+  if (validXs.length === 0) return null;
+  // Pick the valid x farthest from the nearest enemy
+  let bestX = validXs[0];
+  let bestDist = -1;
+  for (const x of validXs) {
+    let minEnemyDist = Infinity;
+    for (const e of enemies) minEnemyDist = Math.min(minEnemyDist, Math.abs(e.x - x));
+    if (minEnemyDist > bestDist) { bestDist = minEnemyDist; bestX = x; }
+  }
+  return { weaponId: weapon.id, x: bestX };
+}
+
 export function chooseShot(state, tank, difficulty = 1) {
   const enemies = state.tanks.filter((t) => t.alive && t.index !== tank.index);
   if (enemies.length === 0) return { weaponId: 'skip', angle: 45, power: 50 };
@@ -36,10 +72,10 @@ export function chooseShot(state, tank, difficulty = 1) {
     if (Math.abs(e.x - tank.x) < Math.abs(target.x - tank.x)) target = e;
   }
   // pick a weapon: mostly shells, sometimes toys when rich in ammo
-  const usable = ['shell'];
-  if (tank.ammo.grenade > 0 && Math.abs(target.x - tank.x) < 260) usable.push('grenade', 'grenade');
-  if (tank.ammo.missile > 0 && Math.abs(target.x - tank.x) > 300) usable.push('missile');
-  if (tank.ammo.shotgun > 0 && Math.abs(target.x - tank.x) < 160) usable.push('shotgun');
+  const usable = tank.unlocked.includes('shell') ? ['shell'] : ['skip'];
+  if (tank.unlocked.includes('grenade') && tank.ammo.grenade > 0 && Math.abs(target.x - tank.x) < 260) usable.push('grenade', 'grenade');
+  if (tank.unlocked.includes('missile') && tank.ammo.missile > 0 && Math.abs(target.x - tank.x) > 300) usable.push('missile');
+  if (tank.unlocked.includes('shotgun') && tank.ammo.shotgun > 0 && Math.abs(target.x - tank.x) < 160) usable.push('shotgun');
   const weaponId = usable[Math.floor(state.rng() * usable.length)];
   const weapon = getWeapon(weaponId);
 

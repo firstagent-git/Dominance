@@ -1,5 +1,5 @@
 // Bootstrap: menus, HUD, main loop, CPU turns, event wiring.
-import { createGame, update, fire, selectWeapon, drainEvents, currentTank, forceSkip, chargePower, flipFacing, PLAYER_COLORS } from './game.js';
+import { createGame, update, fire, selectWeapon, drainEvents, currentTank, forceSkip, chargePower, flipFacing, PLAYER_COLORS, build, canBuild, getBuildableWeapons } from './game.js';
 import { WEAPONS, getWeapon, aimAngleAt } from './weapons.js';
 import { chooseShot } from './ai.js';
 import { createRenderer } from './render.js';
@@ -45,6 +45,7 @@ let turnTimeLeft = 45;
 const TURN_SECONDS = 45;
 let charging = false;
 let chargeStart = 0;
+let buildMode = null; // weaponId when placing an upgrade
 
 // ---------- menu ----------
 const slotNames = ['Alpha', 'Bravo', 'Charlie', 'Delta'];
@@ -96,6 +97,17 @@ on('btn-mute', 'click', () => {
   if (b) b.textContent = m ? '🔇' : '🔊';
 });
 on('btn-fire', 'click', () => tryFire());
+on('btn-build', 'click', () => {
+  if (!state || state.phase !== 'aim') return;
+  if (!canBuild(state)) { audio.ui(); return; }
+  const buildable = getBuildableWeapons(state);
+  if (buildable.length === 0) return;
+  const idx = buildable.findIndex(w => w.id === (buildMode || ''));
+  const next = buildable[(idx + 1) % buildable.length];
+  buildMode = next.id;
+  audio.ui();
+  refreshHud();
+});
 
 // weapon bar
 (function buildWeaponBar() {
@@ -132,6 +144,7 @@ function startGame(configs) {
   turnTimeLeft = TURN_SECONDS;
   cpuTimer = 0;
   charging = false;
+  buildMode = null;
   buildWeaponBarAmmo();
   refreshHud();
 }
@@ -142,7 +155,7 @@ function buildWeaponBarAmmo() {
     const t = state && currentTank(state);
     const ammoSpan = b.querySelector('.ammo');
     ammoSpan.textContent = w.ammo === Infinity ? '∞' : (t ? t.ammo[w.id] : w.ammo);
-    b.classList.toggle('empty', !!t && t.ammo[w.id] <= 0);
+    b.classList.toggle('empty', !!t && (!t.unlocked.includes(w.id) || t.ammo[w.id] <= 0));
     b.classList.toggle('active', !!t && t.weapon === w.id);
   });
 }
@@ -166,7 +179,7 @@ function refreshHud() {
   el('hud-timer').textContent = `⏱ ${Math.ceil(turnTimeLeft)}s`;
   el('hud-aim').textContent = t ? `Angle ${Math.round(state.aim.angle)}° · Power ${Math.round(state.aim.power)}${charging ? ' (charging…)' : ''}` : '';
   const w = t ? getWeapon(t.weapon) : null;
-  el('hud-weapon').textContent = w ? `${w.name} ${w.ammo === Infinity ? '' : `(${t.ammo[w.id]})`}` : '';
+  el('hud-weapon').textContent = buildMode ? `BUILD: ${getWeapon(buildMode).name} (click to place, Esc to cancel)` : (w ? `${w.name} ${w.ammo === Infinity ? '' : `(${t.ammo[w.id]})`}` : '');
   buildWeaponBarAmmo();
 }
 
@@ -184,6 +197,10 @@ function handleEvents(events) {
       case 'kill': renderer.spawnExplosion(e.x, e.y, 26); break;
       case 'bounce': renderer.spawnSparks(e.x, e.y, '#cfd8dc', 4); break;
       case 'shield': audio.ui(); break;
+      case 'build_start': audio.ui(); break;
+      case 'upgrade_complete': audio.hit(); break;
+      case 'upgrade_destroyed': renderer.spawnSparks(e.x, e.y, '#ff8f00', 10); audio.explosion(0.5); break;
+      case 'weapon_lost': audio.explosion(0.3); break;
       case 'gameover': showGameOver(e); break;
     }
   }
@@ -246,7 +263,33 @@ function handleHumanInput(dt) {
     charging = false;
     tryFire();
   }
-  if (input.consumeClick()) { charging = false; tryFire(); }
+  if (input.pressedOnce('KeyB') && canBuild(state)) {
+    const buildable = getBuildableWeapons(state);
+    if (buildable.length > 0) {
+      const idx = buildable.findIndex(w => w.id === (buildMode || ''));
+      const next = buildable[(idx + 1) % buildable.length];
+      buildMode = next.id;
+      audio.ui();
+      refreshHud();
+    }
+  }
+  if (buildMode && input.pressedOnce('Escape')) { buildMode = null; refreshHud(); }
+  if (input.consumeClick()) {
+    charging = false;
+    if (buildMode) {
+      const t = currentTank(state);
+      if (t) {
+        const x = Math.round(input.mouse.x);
+        if (build(state, buildMode, x)) {
+          buildMode = null;
+          turnTimeLeft = TURN_SECONDS;
+          refreshHud();
+        }
+      }
+    } else {
+      tryFire();
+    }
+  }
   if (input.down('KeyM')) { input.keys.delete('KeyM'); const m = audio.toggleMute(); const b = el('btn-mute'); if (b) b.textContent = m ? '🔇' : '🔊'; }
 }
 
