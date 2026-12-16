@@ -2,7 +2,8 @@
 import { surfaceY, planetGeometry, makeRng, columnAngle, WORLD_W, WORLD_H } from './terrain.js';
 import { TANK_HALF_H } from './physics.js';
 import { muzzlePosition, launchDirection, tankUp } from './weapons.js';
-import { makeTankSprite, STRATA, strataBand, SPRITES, isReady } from './sprites.js';
+import { makeTankSprite, STRATA, strataBand, SPRITES, isReady, getUpgradeSprite } from './sprites.js';
+import { upgradeSizePx, getValidPlacementXs } from './upgrades.js';
 
 export function createRenderer(canvas) {
   const ctx = canvas.getContext('2d');
@@ -431,6 +432,32 @@ export function createRenderer(canvas) {
     ctx.stroke();
   }
 
+  // Draw upgrades (construction markers + completed)
+  function drawUpgrades(state, g) {
+    if (!state.upgrades) return;
+    const size = upgradeSizePx();
+    for (const u of state.upgrades) {
+      const sprite = getUpgradeSprite(u.weaponId);
+      const x = Math.round(u.x - size / 2);
+      const y = Math.round(u.y - size);
+      if (isReady(sprite)) {
+        ctx.drawImage(sprite, x, y, Math.round(size), Math.round(size));
+      } else {
+        ctx.fillStyle = '#9e9e9e';
+        ctx.fillRect(x, y, Math.round(size), Math.round(size));
+      }
+      if (!u.complete) {
+        ctx.fillStyle = 'rgba(255,213,74,0.9)';
+        ctx.font = 'bold 10px monospace';
+        ctx.textAlign = 'center';
+        ctx.fillText(String(u.remainingTurns), Math.round(u.x), Math.round(u.y - size - 4));
+        ctx.strokeStyle = 'rgba(255,213,74,0.6)';
+        ctx.lineWidth = 1;
+        ctx.strokeRect(x - 1, y - 1, Math.round(size) + 2, Math.round(size) + 2);
+      }
+    }
+  }
+
   // Placement preview: while in build mode, mark every valid placement x.
   function drawBuildPreview(state, g) {
     if (!state.buildPreview || state.phase !== 'aim') return;
@@ -463,6 +490,9 @@ export function createRenderer(canvas) {
     }
 
     for (const tank of state.tanks) if (tank.alive) drawTank(tank, g);
+
+    drawUpgrades(state, g);
+    drawBuildPreview(state, g);
 
     updateAndDrawTrails(state.projectiles, t);
     for (const p of state.projectiles) {
