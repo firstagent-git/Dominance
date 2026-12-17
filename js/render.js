@@ -377,7 +377,7 @@ export function createRenderer(canvas) {
     ctx.fill();
   }
 
-  function drawTank(t, g) {
+  function drawTank(t, g, time) {
     const sprite = getTankSprite(t.player.color);
     if (!sprite) return;
     const w = sprite.width, h = sprite.height;
@@ -401,11 +401,26 @@ export function createRenderer(canvas) {
     ctx.fillStyle = t.hp > 50 ? '#69f0ae' : t.hp > 25 ? '#ffd54a' : '#ff5252';
     ctx.fillRect(Math.round(bx) + 1, Math.round(by) + 1, Math.max(0, (bw - 2) * (t.hp / 100)), 2);
     if (t.shield) {
-      ctx.strokeStyle = 'rgba(79,195,247,0.9)';
+      const x = Math.round(t.x + up.x * (TANK_HALF_H + 2));
+      const y = Math.round(t.y + up.y * (TANK_HALF_H + 2));
+      const pulse = 0.5 + 0.5 * Math.sin(time * 3 + t.x);
+      ctx.save();
+      const glow = ctx.createRadialGradient(x, y, 28, x, y, 46);
+      glow.addColorStop(0, 'rgba(79,195,247,0)');
+      glow.addColorStop(0.65, `rgba(79,195,247,${(0.08 + pulse * 0.05).toFixed(3)})`);
+      glow.addColorStop(1, 'rgba(79,195,247,0)');
+      ctx.fillStyle = glow;
+      ctx.beginPath();
+      ctx.arc(x, y, 46, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.shadowColor = 'rgba(79,195,247,0.85)';
+      ctx.shadowBlur = 6 + pulse * 4;
+      ctx.strokeStyle = `rgba(130,225,255,${(0.75 + pulse * 0.2).toFixed(3)})`;
       ctx.lineWidth = 2;
       ctx.beginPath();
-      ctx.arc(Math.round(t.x + up.x * (TANK_HALF_H + 2)), Math.round(t.y + up.y * (TANK_HALF_H + 2)), 36, 0, Math.PI * 2);
+      ctx.arc(x, y, 36, 0, Math.PI * 2);
       ctx.stroke();
+      ctx.restore();
     }
   }
 
@@ -495,7 +510,7 @@ export function createRenderer(canvas) {
       drawSprite(frame, f.x - 5, f.y - 12);
     }
 
-    for (const tank of state.tanks) if (tank.alive) drawTank(tank, g);
+    for (const tank of state.tanks) if (tank.alive) drawTank(tank, g, t);
 
     drawUpgrades(state, g);
     drawBuildPreview(state, g);
