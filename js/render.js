@@ -11,26 +11,26 @@ export function createRenderer(canvas) {
 
   const tankSprites = new Map();
   const rng = makeRng(1234);
-  // two star layers: far (slow drift) and near (faster drift) for parallax depth
-  const stars = Array.from({ length: 180 }, () => ({
-    x: rng() * WORLD_W, y: rng() * WORLD_H * 0.85,
-    s: rng() < 0.8 ? 1 : 2, tw: rng() * Math.PI * 2, layer: rng() < 0.7 ? 0 : 1,
+  const clouds = Array.from({ length: 7 }, () => ({
+    x: rng() * (WORLD_W + 240),
+    y: 36 + rng() * Math.min(220, WORLD_H * 0.38),
+    speed: 2.5 + rng() * 4.5,
+    scale: 0.55 + rng() * 0.85,
+    alpha: 0.5 + rng() * 0.35,
   }));
-  // faint nebula blobs replace the old clouds (clouds made no sense in space)
-  const nebulae = [
-    { x: WORLD_W * 0.22, y: WORLD_H * 0.18, r: 140, c: '120,60,200' },
-    { x: WORLD_W * 0.62, y: WORLD_H * 0.10, r: 100, c: '40,120,200' },
-    { x: WORLD_W * 0.45, y: WORLD_H * 0.30, r: 80, c: '200,70,140' },
-    { x: WORLD_W * 0.08, y: WORLD_H * 0.42, r: 90, c: '60,180,160' },
-    { x: WORLD_W * 0.85, y: WORLD_H * 0.35, r: 110, c: '200,120,40' },
-    { x: WORLD_W * 0.35, y: WORLD_H * 0.05, r: 70, c: '180,60,80' },
-    { x: WORLD_W * 0.75, y: WORLD_H * 0.55, r: 60, c: '80,80,220' },
+  const cloudBlocks = [
+    [-36, 3, 72, 9, '#b7d2e2'],
+    [-29, -3, 20, 13, '#c9dde9'],
+    [-15, -11, 26, 19, '#d7e7ef'],
+    [5, -8, 23, 17, '#c9dde9'],
+    [22, 0, 16, 11, '#b7d2e2'],
+    [-32, 0, 64, 8, '#edf6fa'],
+    [-25, -5, 18, 11, '#f7fbfd'],
+    [-12, -13, 21, 17, '#ffffff'],
+    [5, -9, 19, 15, '#f7fbfd'],
+    [19, -1, 15, 9, '#edf6fa'],
+    [-9, -12, 13, 4, '#ffffff'],
   ];
-  // distant moon with subtle craters
-  const moon = { x: WORLD_W * 0.15, y: WORLD_H * 0.12, r: 22 };
-  // shooting stars: sporadic streaks across the sky
-  const shootingStars = [];
-  let nextShootingStar = 2 + rng() * 4;
 
   let terrainCanvas = document.createElement('canvas');
   terrainCanvas.width = WORLD_W;
@@ -480,104 +480,43 @@ export function createRenderer(canvas) {
     }
   }
 
-  // Space background: gradient, nebulae, parallax stars, distant moon,
-  // shooting stars, and a glowing sun.
-  function drawSky(t, dt) {
+  function drawSky(t) {
     const grad = ctx.createLinearGradient(0, 0, 0, WORLD_H);
-    grad.addColorStop(0, '#050818');
-    grad.addColorStop(0.55, '#0b1036');
-    grad.addColorStop(1, '#141f48');
+    grad.addColorStop(0, '#4f96d8');
+    grad.addColorStop(0.55, '#86c5ee');
+    grad.addColorStop(1, '#d7edf5');
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, WORLD_W, WORLD_H);
 
-    // nebulae
-    for (const n of nebulae) {
-      const gr = ctx.createRadialGradient(n.x, n.y, 0, n.x, n.y, n.r);
-      gr.addColorStop(0, `rgba(${n.c},0.14)`);
-      gr.addColorStop(1, `rgba(${n.c},0)`);
-      ctx.fillStyle = gr;
-      ctx.fillRect(n.x - n.r, n.y - n.r, n.r * 2, n.r * 2);
-    }
+    const sx = WORLD_W - 103, sy = 67;
+    const glow = ctx.createRadialGradient(sx, sy, 8, sx, sy, 95);
+    glow.addColorStop(0, 'rgba(255,248,190,0.85)');
+    glow.addColorStop(0.35, 'rgba(255,236,150,0.28)');
+    glow.addColorStop(1, 'rgba(255,236,150,0)');
+    ctx.fillStyle = glow;
+    ctx.fillRect(sx - 95, sy - 95, 190, 190);
+    ctx.fillStyle = '#fff3b0';
+    ctx.beginPath(); ctx.arc(sx, sy, 18, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#fff9d6';
+    ctx.beginPath(); ctx.arc(sx - 3, sy - 3, 12, 0, Math.PI * 2); ctx.fill();
 
-    // distant moon with subtle craters and a soft glow
-    {
-      const { x: mx, y: my, r: mr } = moon;
-      const glow = ctx.createRadialGradient(mx, my, mr * 0.5, mx, my, mr * 2.2);
-      glow.addColorStop(0, 'rgba(200,210,230,0.12)');
-      glow.addColorStop(1, 'rgba(200,210,230,0)');
-      ctx.fillStyle = glow;
-      ctx.fillRect(mx - mr * 2.2, my - mr * 2.2, mr * 4.4, mr * 4.4);
-      ctx.fillStyle = '#c8d0e0';
-      ctx.beginPath(); ctx.arc(mx, my, mr, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = '#b0b8cc';
-      ctx.beginPath(); ctx.arc(mx - mr * 0.3, my - mr * 0.2, mr * 0.85, 0, Math.PI * 2); ctx.fill();
-      // craters
-      ctx.fillStyle = '#9aa4bc';
-      ctx.beginPath(); ctx.arc(mx - 6, my - 4, 4, 0, Math.PI * 2); ctx.fill();
-      ctx.beginPath(); ctx.arc(mx + 5, my + 6, 3, 0, Math.PI * 2); ctx.fill();
-      ctx.beginPath(); ctx.arc(mx + 2, my - 8, 2, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = '#8892aa';
-      ctx.beginPath(); ctx.arc(mx - 6, my - 4, 2, 0, Math.PI * 2); ctx.fill();
-      ctx.beginPath(); ctx.arc(mx + 5, my + 6, 1.5, 0, Math.PI * 2); ctx.fill();
-    }
-
-    // parallax stars
-    for (const s of stars) {
-      const drift = t * (s.layer ? 2.5 : 0.8);
-      const x = (s.x + drift) % WORLD_W;
-      const a = 0.5 + 0.5 * Math.sin(t * 2 + s.tw);
-      ctx.fillStyle = `rgba(255,255,255,${(0.35 + 0.65 * a).toFixed(3)})`;
-      ctx.fillRect(Math.round(x), Math.round(s.y), s.s, s.s);
-    }
-
-    // shooting stars
-    nextShootingStar -= dt;
-    if (nextShootingStar <= 0) {
-      nextShootingStar = 3 + Math.random() * 6;
-      shootingStars.push({
-        x: Math.random() * WORLD_W * 0.6,
-        y: Math.random() * WORLD_H * 0.3,
-        vx: 300 + Math.random() * 200,
-        vy: 80 + Math.random() * 60,
-        life: 0.8,
-        max: 0.8,
-      });
-    }
-    for (let i = shootingStars.length - 1; i >= 0; i--) {
-      const ss = shootingStars[i];
-      ss.x += ss.vx * dt;
-      ss.y += ss.vy * dt;
-      ss.life -= dt;
-      if (ss.life <= 0) { shootingStars.splice(i, 1); continue; }
-      const a = ss.life / ss.max;
-      // trail
-      for (let j = 0; j < 8; j++) {
-        const k = j / 8;
-        ctx.fillStyle = `rgba(255,255,255,${(a * (1 - k) * 0.6).toFixed(3)})`;
+    const span = WORLD_W + 240;
+    for (const cloud of clouds) {
+      const x = ((cloud.x + t * cloud.speed) % span) - 120;
+      const y = cloud.y + Math.sin(t * 0.35 + cloud.x) * 2;
+      ctx.save();
+      ctx.globalAlpha = cloud.alpha;
+      for (const [dx, dy, w, h, color] of cloudBlocks) {
+        ctx.fillStyle = color;
         ctx.fillRect(
-          Math.round(ss.x - ss.vx * 0.02 * j),
-          Math.round(ss.y - ss.vy * 0.02 * j),
-          Math.max(1, 2 - Math.floor(j / 4)),
-          1
+          Math.round(x + dx * cloud.scale),
+          Math.round(y + dy * cloud.scale),
+          Math.max(1, Math.round(w * cloud.scale)),
+          Math.max(1, Math.round(h * cloud.scale))
         );
       }
-      // head
-      ctx.fillStyle = `rgba(255,255,255,${a.toFixed(3)})`;
-      ctx.fillRect(Math.round(ss.x), Math.round(ss.y), 2, 2);
+      ctx.restore();
     }
-
-    // sun with soft glow + pixel disc
-    const sx = WORLD_W - 103, sy = 67;
-    const glow = ctx.createRadialGradient(sx, sy, 6, sx, sy, 70);
-    glow.addColorStop(0, 'rgba(255,240,180,0.55)');
-    glow.addColorStop(0.4, 'rgba(255,200,120,0.15)');
-    glow.addColorStop(1, 'rgba(255,200,120,0)');
-    ctx.fillStyle = glow;
-    ctx.fillRect(sx - 70, sy - 70, 140, 140);
-    ctx.fillStyle = '#fff7d6';
-    ctx.beginPath(); ctx.arc(sx, sy, 15, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = '#ffeeaa';
-    ctx.beginPath(); ctx.arc(sx + 2, sy + 2, 10, 0, Math.PI * 2); ctx.fill();
   }
 
   // Glowing atmosphere rim around the planet, drawn behind the terrain.
@@ -717,7 +656,7 @@ export function createRenderer(canvas) {
     ctx.save();
     // integer shake offsets keep pixel art crisp
     if (shake > 0) ctx.translate(Math.round((Math.random() - 0.5) * shake), Math.round((Math.random() - 0.5) * shake));
-    drawSky(t, dt);
+    drawSky(t);
     drawAtmosphere(g, t);
     ctx.drawImage(terrainCanvas, 0, 0);
 
@@ -752,3 +691,4 @@ export function createRenderer(canvas) {
     clearScorches() { scorches.length = 0; terrainDirty = true; },
   };
 }
+
