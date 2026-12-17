@@ -1,8 +1,8 @@
 // Canvas renderer for the planet world. Visual only — all rules live in game.js.
 import { surfaceY, planetGeometry, makeRng, columnAngle, WORLD_W, WORLD_H } from './terrain.js';
-import { TANK_HALF_H } from './physics.js';
+import { TANK_HALF_H, BARREL_MOUNT_OFFSET } from './physics.js';
 import { launchDirection, tankUp } from './weapons.js';
-import { makeTankSprite, STRATA, strataBand, SPRITES, isReady, getUpgradeSprite } from './sprites.js';
+import { makeTankSprite, makeBarrelSprite, STRATA, strataBand, SPRITES, isReady, getUpgradeSprite } from './sprites.js';
 import { upgradeSizePx, getValidPlacementXs } from './upgrades.js';
 
 export function createRenderer(canvas) {
@@ -10,17 +10,27 @@ export function createRenderer(canvas) {
   ctx.imageSmoothingEnabled = false;
 
   const tankSprites = new Map();
+  const barrelSprites = new Map();
   const rng = makeRng(1234);
-  // two star layers: far (slow drift) and near (faster drift) for parallax depth
-  const stars = Array.from({ length: 130 }, () => ({
-    x: rng() * WORLD_W, y: rng() * WORLD_H * 0.85,
-    s: rng() < 0.8 ? 1 : 2, tw: rng() * Math.PI * 2, layer: rng() < 0.7 ? 0 : 1,
+  const clouds = Array.from({ length: 7 }, () => ({
+    x: rng() * (WORLD_W + 240),
+    y: 36 + rng() * Math.min(220, WORLD_H * 0.38),
+    speed: 2.5 + rng() * 4.5,
+    scale: 0.55 + rng() * 0.85,
+    alpha: 0.5 + rng() * 0.35,
   }));
-  // faint nebula blobs replace the old clouds (clouds made no sense in space)
-  const nebulae = [
-    { x: WORLD_W * 0.22, y: WORLD_H * 0.18, r: 120, c: '120,60,200' },
-    { x: WORLD_W * 0.62, y: WORLD_H * 0.10, r: 90, c: '40,120,200' },
-    { x: WORLD_W * 0.45, y: WORLD_H * 0.30, r: 70, c: '200,70,140' },
+  const cloudBlocks = [
+    [-36, 3, 72, 9, '#b7d2e2'],
+    [-29, -3, 20, 13, '#c9dde9'],
+    [-15, -11, 26, 19, '#d7e7ef'],
+    [5, -8, 23, 17, '#c9dde9'],
+    [22, 0, 16, 11, '#b7d2e2'],
+    [-32, 0, 64, 8, '#edf6fa'],
+    [-25, -5, 18, 11, '#f7fbfd'],
+    [-12, -13, 21, 17, '#ffffff'],
+    [5, -9, 19, 15, '#f7fbfd'],
+    [19, -1, 15, 9, '#edf6fa'],
+    [-9, -12, 13, 4, '#ffffff'],
   ];
 
   let terrainCanvas = document.createElement('canvas');
@@ -37,6 +47,14 @@ export function createRenderer(canvas) {
       tankSprites.set(color, s);
     }
     return tankSprites.get(color);
+  }
+
+  function getBarrelSprite(color, active) {
+    const key = `${color}:${active ? 1 : 0}`;
+    if (!barrelSprites.has(key)) {
+      barrelSprites.set(key, makeBarrelSprite(color, active));
+    }
+    return barrelSprites.get(key);
   }
 
   function drawSprite(img, x, y) {
@@ -67,6 +85,10 @@ export function createRenderer(canvas) {
     lastHeights = heights;
     const c = terrainCanvas.getContext('2d');
     c.clearRect(0, 0, WORLD_W, WORLD_H);
+
+    // --- Pass 1: underground strata bands ---
+    // Use floor/ceil (not round) so fractional heights never leave a 1px gap
+    // between the strata fill and the surface cover drawn on top.
     for (let x = 0; x < WORLD_W; x++) {
       const y0 = heights[x];
       const dx = x - g.cx;
@@ -78,11 +100,13 @@ export function createRenderer(canvas) {
         const yEnd = disc > 0 ? g.cy - Math.sqrt(disc) : WORLD_H + 1;
         const end = Math.min(WORLD_H, Math.max(yStart, yEnd));
         if (end > yStart) {
+          const sy = Math.floor(yStart);
+          const ey = Math.ceil(end);
           c.fillStyle = band.base;
-          c.fillRect(x, Math.round(yStart), 1, Math.round(end - yStart));
+          c.fillRect(x, sy, 1, ey - sy);
           if (depth > 0) {
             c.fillStyle = band.dark;
-            c.fillRect(x, Math.round(yStart), 1, 1);
+            c.fillRect(x, sy, 1, 1);
           }
         }
         yStart = Math.max(yStart, yEnd);
@@ -90,16 +114,20 @@ export function createRenderer(canvas) {
         if (yStart >= WORLD_H) break;
       }
     }
+
+    // --- Pass 2: speckle noise for underground texture ---
     const srng = makeRng(7);
-    for (let i = 0; i < 2400; i++) {
+    for (let i = 0; i < 3000; i++) {
       const x = Math.floor(srng() * WORLD_W);
-      const y = heights[x] + Math.floor(srng() * (WORLD_H - heights[x]));
+      const y = Math.round(heights[x]) + Math.floor(srng() * (WORLD_H - heights[x]));
       const dx = x - g.cx;
       const depth = g.R - Math.hypot(dx, g.cy - y);
       const band = strataBand(depth);
       c.fillStyle = srng() < 0.5 ? band.dark : band.light;
       c.fillRect(x, y, srng() < 0.25 ? 2 : 1, 1);
     }
+
+    // --- Pass 3: depth shading gradient ---
     const shade = c.createLinearGradient(0, 0, 0, WORLD_H);
     shade.addColorStop(0, 'rgba(0,0,0,0)');
     shade.addColorStop(1, 'rgba(10,6,20,0.55)');
@@ -108,54 +136,188 @@ export function createRenderer(canvas) {
     c.fillStyle = shade;
     c.fillRect(0, 0, WORLD_W, WORLD_H);
     c.restore();
+
+    // --- Pass 4: compute elevation and slope data for surface rendering ---
     const elev = new Float32Array(WORLD_W);
+    const slope = new Float32Array(WORLD_W);
     let eMin = Infinity, eMax = -Infinity;
     for (let x = 0; x < WORLD_W; x++) {
       elev[x] = Math.hypot(x - g.cx, g.cy - heights[x]) - g.R;
       if (elev[x] < eMin) eMin = elev[x];
       if (elev[x] > eMax) eMax = elev[x];
+      const xl = heights[Math.max(0, x - 1)];
+      const xr = heights[Math.min(WORLD_W - 1, x + 1)];
+      slope[x] = (xr - xl) / 2; // positive = downhill to the right
     }
     const span = Math.max(1, eMax - eMin);
-    const SNOW_T = 0.80;
-    const ROCK_T = 0.66;
-    const GRASS = ['#5fb53f', '#4fa336', '#3f8f2e', '#357a28'];
-    const srf = makeRng(99);
+
+    // --- Pass 5: cast shadows from mountains (sun is at top-right) ---
+    // For each column, look right (toward the sun) for taller terrain that
+    // would block sunlight, and darken accordingly.
+    const shadowMap = new Float32Array(WORLD_W);
+    const SHADOW_DIST = 80;
     for (let x = 0; x < WORLD_W; x++) {
-      const y = heights[x];
+      let shadow = 0;
+      for (let d = 1; d <= SHADOW_DIST; d++) {
+        const xs = x + d;
+        if (xs >= WORLD_W) break;
+        const drop = heights[xs] - heights[x] + d * 0.35; // sun angle ~19 degrees
+        if (drop < 0) {
+          shadow = Math.max(shadow, Math.min(1, -drop / 30) * (1 - d / SHADOW_DIST));
+        }
+      }
+      shadowMap[x] = shadow;
+    }
+
+    // --- Pass 6: ambient occlusion in valleys ---
+    // Darken columns that sit lower than their neighbors on both sides.
+    const aoMap = new Float32Array(WORLD_W);
+    for (let x = 2; x < WORLD_W - 2; x++) {
+      const left = Math.max(heights[x - 2], heights[x - 1]);
+      const right = Math.max(heights[x + 1], heights[x + 2]);
+      const surround = Math.min(left, right);
+      const depth = surround - heights[x];
+      if (depth > 0) aoMap[x] = Math.min(0.35, depth / 40);
+    }
+
+    // --- Pass 7: surface cover (grass / rock / snow with transition zone) ---
+    const SNOW_T = 0.80;
+    const SNOW_TRANSITION = 0.08; // patchy snow band below pure snow line
+    const ROCK_T = 0.62;
+    const ROCK_TRANSITION = 0.08; // patchy rock band below pure rock line
+    // Rich grass palette: deep forest green through sunny meadow tones
+    const GRASS = ['#3d8b2e', '#4fa336', '#5fb53f', '#6dc44a', '#7dd45a', '#2e6b22'];
+    const GRASS_HI = ['#9be36a', '#a8ec7a', '#b5f58a'];
+    const ROCK_COLORS = ['#8d8a86', '#7b7874', '#9a9690', '#6e6a66', '#a5a09a'];
+    const srf = makeRng(99);
+
+    for (let x = 0; x < WORLD_W; x++) {
+      const y = Math.round(heights[x]);
       if (y >= WORLD_H) continue;
       const t = (elev[x] - eMin) / span;
       const jitter = (srf() - 0.5) * 0.06;
-      const slope = Math.abs((heights[Math.min(WORLD_W - 1, x + 1)] ?? y) - (heights[Math.max(0, x - 1)] ?? y)) / 2;
-      const steep = slope > 2.2;
-      if (t + jitter > SNOW_T) {
-        c.fillStyle = '#f4f7fb';
-        c.fillRect(x, y, 1, 4 + Math.round(srf() * 2));
-        c.fillStyle = '#c9d6e3';
-        c.fillRect(x, y + 5, 1, 1);
-      } else if (t + jitter > ROCK_T || steep) {
-        c.fillStyle = srf() < 0.5 ? '#8d8a86' : '#7b7874';
-        c.fillRect(x, y, 1, 3);
-        if (t + jitter > SNOW_T - 0.07 && srf() < 0.35) {
+      const tj = t + jitter;
+      const steep = Math.abs(slope[x]) > 2.2;
+      // Sun-facing highlight: sun is at top-right, so slopes descending to the
+      // right (positive slope) face the sun and get a brighter top pixel.
+      const sunFacing = slope[x] > 0.3;
+      const shadow = shadowMap[x];
+      const ao = aoMap[x];
+
+      if (tj > SNOW_T) {
+        // --- Pure snow ---
+        const thick = 5 + Math.round(srf() * 3);
+        c.fillStyle = shadow > 0.3 ? '#d4dde8' : '#f4f7fb';
+        c.fillRect(x, y, 1, thick);
+        c.fillStyle = sunFacing && shadow < 0.2 ? '#ffffff' : '#c9d6e3';
+        c.fillRect(x, y, 1, 1);
+        // subtle blue shadow pixels inside snow
+        if (srf() < 0.2) {
+          c.fillStyle = '#b8c8dc';
+          c.fillRect(x, y + 2 + Math.floor(srf() * 3), 1, 1);
+        }
+      } else if (tj > SNOW_T - SNOW_TRANSITION) {
+        // --- Snow/rock transition: patchy snow on rock ---
+        c.fillStyle = ROCK_COLORS[Math.floor(srf() * ROCK_COLORS.length)];
+        c.fillRect(x, y, 1, 4);
+        if (srf() < 0.55) {
+          c.fillStyle = shadow > 0.3 ? '#d4dde8' : '#eef2f8';
+          c.fillRect(x, y, 1, 1 + Math.round(srf() * 2));
+        }
+        if (sunFacing && shadow < 0.2) {
+          c.fillStyle = '#ffffff';
+          c.fillRect(x, y, 1, 1);
+        }
+      } else if (tj > ROCK_T || steep) {
+        // --- Pure rock ---
+        const ri = Math.floor(srf() * ROCK_COLORS.length);
+        c.fillStyle = ROCK_COLORS[ri];
+        c.fillRect(x, y, 1, 3 + Math.round(srf() * 2));
+        // rocky highlight on sun-facing slopes
+        if (sunFacing && shadow < 0.2 && srf() < 0.5) {
+          c.fillStyle = '#b8b4ae';
+          c.fillRect(x, y, 1, 1);
+        }
+        // occasional snow dusting near the snow line
+        if (tj > SNOW_T - SNOW_TRANSITION - 0.05 && srf() < 0.25) {
           c.fillStyle = '#e6edf3';
           c.fillRect(x, y, 1, 1);
         }
-      } else {
+        // dark crevice pixels
+        if (srf() < 0.15) {
+          c.fillStyle = '#5a5652';
+          c.fillRect(x, y + 1 + Math.floor(srf() * 2), 1, 1);
+        }
+      } else if (tj > ROCK_T - ROCK_TRANSITION) {
+        // --- Grass/rock transition: patchy rock among grass ---
         const gi = Math.min(GRASS.length - 1, Math.floor((t / ROCK_T) * GRASS.length));
-        const thick = 4 + Math.round(srf() * 3);
         c.fillStyle = GRASS[gi];
-        c.fillRect(x, y, 1, thick);
-        c.fillStyle = '#9be36a';
-        c.fillRect(x, y, 1, 1);
-        if (srf() < 0.25) {
-          c.fillStyle = '#2e6b22';
-          c.fillRect(x, y + 1 + Math.floor(srf() * 3), 1, 1);
+        c.fillRect(x, y, 1, 4 + Math.round(srf() * 2));
+        if (srf() < 0.4) {
+          c.fillStyle = ROCK_COLORS[Math.floor(srf() * ROCK_COLORS.length)];
+          c.fillRect(x, y, 1, 1 + Math.round(srf() * 2));
+        } else {
+          c.fillStyle = GRASS_HI[Math.floor(srf() * GRASS_HI.length)];
+          c.fillRect(x, y, 1, 1);
         }
         c.fillStyle = '#6b4a2b';
+        c.fillRect(x, y + 5, 1, 2);
+      } else {
+        // --- Pure grass ---
+        const gi = Math.min(GRASS.length - 1, Math.floor((t / ROCK_T) * GRASS.length));
+        const thick = 5 + Math.round(srf() * 4);
+        c.fillStyle = GRASS[gi];
+        c.fillRect(x, y, 1, thick);
+        // sunny top highlight
+        c.fillStyle = sunFacing && shadow < 0.2
+          ? GRASS_HI[Math.floor(srf() * GRASS_HI.length)]
+          : '#9be36a';
+        c.fillRect(x, y, 1, 1);
+        // dark undergrowth pixels
+        if (srf() < 0.3) {
+          c.fillStyle = '#2e6b22';
+          c.fillRect(x, y + 1 + Math.floor(srf() * (thick - 2)), 1, 1);
+        }
+        // occasional tiny flower
+        if (srf() < 0.04) {
+          c.fillStyle = srf() < 0.5 ? '#ffd54a' : '#ff8a80';
+          c.fillRect(x, y, 1, 1);
+        }
+        // soil layer beneath grass
+        c.fillStyle = '#6b4a2b';
         c.fillRect(x, y + thick, 1, 2);
+        c.fillStyle = '#5a3d22';
+        c.fillRect(x, y + thick + 2, 1, 1);
+      }
+
+      // Apply cast shadow darkening
+      if (shadow > 0.05) {
+        c.fillStyle = `rgba(10,8,30,${(shadow * 0.4).toFixed(3)})`;
+        c.fillRect(x, y, 1, 8);
+      }
+      // Apply ambient occlusion darkening
+      if (ao > 0.02) {
+        c.fillStyle = `rgba(0,0,10,${ao.toFixed(3)})`;
+        c.fillRect(x, y, 1, 10);
       }
     }
-    c.fillStyle = 'rgba(0,0,0,0.25)';
-    for (let x = 0; x < WORLD_W; x++) c.fillRect(x, heights[x] + 8, 1, 1);
+
+    // --- Pass 8: atmosphere rim light on terrain edge facing the sky ---
+    // A subtle blue-cyan glow on the topmost pixel of each column, strongest
+    // where the terrain is flat (horizon-like) and fading on steep slopes.
+    for (let x = 0; x < WORLD_W; x++) {
+      const y = Math.round(heights[x]);
+      if (y >= WORLD_H) continue;
+      const flatness = 1 - Math.min(1, Math.abs(slope[x]) / 3);
+      const rimAlpha = 0.12 + flatness * 0.18;
+      c.fillStyle = `rgba(120,200,255,${rimAlpha.toFixed(3)})`;
+      c.fillRect(x, y, 1, 1);
+    }
+
+    // --- Pass 9: subsurface shadow line (softened) ---
+    c.fillStyle = 'rgba(0,0,0,0.18)';
+    for (let x = 0; x < WORLD_W; x++) c.fillRect(x, Math.round(heights[x]) + 10, 1, 1);
+
     for (const s of scorches) paintScorch(c, s);
     terrainDirty = false;
   }
@@ -327,40 +489,43 @@ export function createRenderer(canvas) {
     }
   }
 
-  // Space background: gradient, nebulae, parallax stars, glowing sun.
   function drawSky(t) {
     const grad = ctx.createLinearGradient(0, 0, 0, WORLD_H);
-    grad.addColorStop(0, '#050818');
-    grad.addColorStop(0.55, '#0b1036');
-    grad.addColorStop(1, '#141f48');
+    grad.addColorStop(0, '#4f96d8');
+    grad.addColorStop(0.55, '#86c5ee');
+    grad.addColorStop(1, '#d7edf5');
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, WORLD_W, WORLD_H);
-    for (const n of nebulae) {
-      const gr = ctx.createRadialGradient(n.x, n.y, 0, n.x, n.y, n.r);
-      gr.addColorStop(0, `rgba(${n.c},0.16)`);
-      gr.addColorStop(1, `rgba(${n.c},0)`);
-      ctx.fillStyle = gr;
-      ctx.fillRect(n.x - n.r, n.y - n.r, n.r * 2, n.r * 2);
-    }
-    for (const s of stars) {
-      const drift = t * (s.layer ? 2.5 : 0.8);
-      const x = (s.x + drift) % WORLD_W;
-      const a = 0.5 + 0.5 * Math.sin(t * 2 + s.tw);
-      ctx.fillStyle = `rgba(255,255,255,${(0.35 + 0.65 * a).toFixed(3)})`;
-      ctx.fillRect(Math.round(x), Math.round(s.y), s.s, s.s);
-    }
-    // sun with soft glow + pixel disc
+
     const sx = WORLD_W - 103, sy = 67;
-    const glow = ctx.createRadialGradient(sx, sy, 6, sx, sy, 70);
-    glow.addColorStop(0, 'rgba(255,240,180,0.55)');
-    glow.addColorStop(0.4, 'rgba(255,200,120,0.15)');
-    glow.addColorStop(1, 'rgba(255,200,120,0)');
+    const glow = ctx.createRadialGradient(sx, sy, 8, sx, sy, 95);
+    glow.addColorStop(0, 'rgba(255,248,190,0.85)');
+    glow.addColorStop(0.35, 'rgba(255,236,150,0.28)');
+    glow.addColorStop(1, 'rgba(255,236,150,0)');
     ctx.fillStyle = glow;
-    ctx.fillRect(sx - 70, sy - 70, 140, 140);
-    ctx.fillStyle = '#fff7d6';
-    ctx.beginPath(); ctx.arc(sx, sy, 15, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = '#ffeeaa';
-    ctx.beginPath(); ctx.arc(sx + 2, sy + 2, 10, 0, Math.PI * 2); ctx.fill();
+    ctx.fillRect(sx - 95, sy - 95, 190, 190);
+    ctx.fillStyle = '#fff3b0';
+    ctx.beginPath(); ctx.arc(sx, sy, 18, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#fff9d6';
+    ctx.beginPath(); ctx.arc(sx - 3, sy - 3, 12, 0, Math.PI * 2); ctx.fill();
+
+    const span = WORLD_W + 240;
+    for (const cloud of clouds) {
+      const x = ((cloud.x + t * cloud.speed) % span) - 120;
+      const y = cloud.y + Math.sin(t * 0.35 + cloud.x) * 2;
+      ctx.save();
+      ctx.globalAlpha = cloud.alpha;
+      for (const [dx, dy, w, h, color] of cloudBlocks) {
+        ctx.fillStyle = color;
+        ctx.fillRect(
+          Math.round(x + dx * cloud.scale),
+          Math.round(y + dy * cloud.scale),
+          Math.max(1, Math.round(w * cloud.scale)),
+          Math.max(1, Math.round(h * cloud.scale))
+        );
+      }
+      ctx.restore();
+    }
   }
 
   // Glowing atmosphere rim around the planet, drawn behind the terrain.
@@ -435,20 +600,13 @@ export function createRenderer(canvas) {
       const angle = aiming ? state.aim.angle : (t.barrelAngle ?? 45);
       const up = tankUp(t, g);
       const dir = launchDirection(t, angle, g);
-      // mounted on the very top of the hull (turret)
-      const bx = t.x + up.x * (TANK_HALF_H * 2 - 1);
-      const by = t.y + up.y * (TANK_HALF_H * 2 - 1);
-      const len = 24;
-      const w = 3;
+      const bx = t.x + up.x * BARREL_MOUNT_OFFSET;
+      const by = t.y + up.y * BARREL_MOUNT_OFFSET;
+      const barrel = getBarrelSprite(t.player.color, aiming);
       ctx.save();
       ctx.translate(Math.round(bx), Math.round(by));
       ctx.rotate(Math.atan2(dir.y, dir.x));
-      ctx.fillStyle = aiming ? '#546e7a' : '#455a64';
-      ctx.fillRect(0, -Math.round(w / 2), len, w);
-      ctx.fillStyle = aiming ? '#90a4ae' : '#607d8b';
-      ctx.fillRect(0, -Math.round(w / 2), len, 1);
-      ctx.fillStyle = '#263238';
-      ctx.fillRect(len - 3, -Math.round(w / 2) - 1, 3, w + 2);
+      ctx.drawImage(barrel.image, -barrel.pivotX, -barrel.pivotY);
       ctx.restore();
     }
   }
@@ -535,3 +693,4 @@ export function createRenderer(canvas) {
     clearScorches() { scorches.length = 0; terrainDirty = true; },
   };
 }
+

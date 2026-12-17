@@ -1,7 +1,7 @@
 // Sprites. Moveable sprites (tanks, projectiles, fire) are PNG files in
 // assets/sprites/ (generate them with `node tools/gen-sprites.mjs`).
 // Background/UI art (ground, clouds, icons) is still drawn procedurally.
-import { TANK_SCALE } from './physics.js';
+import { TANK_SCALE, BARREL_LENGTH } from './physics.js';
 
 function makeCanvas(w, h) {
   const c = document.createElement('canvas');
@@ -136,7 +136,7 @@ export function makeTankSprite(base) {
   let top = 0, bottom = h - 1;
   while (top < h && !rowHasPixels(top)) top++;
   while (bottom > top && !rowHasPixels(bottom)) bottom--;
-  if (top >= h) { top = 0; bottom = h - 1; }
+  if (top >= bottom) { top = 0; bottom = h - 1; }
   const ch = bottom - top + 1;
   const c = makeCanvas(w, ch);
   const g = c.getContext('2d');
@@ -153,11 +153,49 @@ export function makeTankSprite(base) {
   return c;
 }
 
+function shadeRgb(rgb, factor) {
+  return `rgb(${rgb.map((v) => Math.min(255, Math.round(v * factor))).join(',')})`;
+}
+
+export function makeBarrelSprite(base, active = false) {
+  const n = parseInt(base.slice(1), 16);
+  const rgb = [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+  const dark = shadeRgb(rgb, 0.55);
+  const mid = shadeRgb(rgb, 1);
+  const light = shadeRgb(rgb, active ? 1.6 : 1.35);
+  const image = makeCanvas(BARREL_LENGTH + 6, 7);
+  const g = image.getContext('2d');
+  g.fillStyle = dark;
+  g.fillRect(4, 2, 4, 5);
+  g.fillRect(3, 3, 6, 3);
+  g.fillStyle = mid;
+  g.fillRect(4, 3, 4, 3);
+  g.fillRect(5, 2, 2, 4);
+  g.fillStyle = light;
+  g.fillRect(5, 2, 2, 1);
+  g.fillStyle = mid;
+  g.fillRect(6, 4, BARREL_LENGTH - 2, 1);
+  g.fillStyle = light;
+  g.fillRect(6, 3, BARREL_LENGTH - 2, 1);
+  g.fillStyle = dark;
+  g.fillRect(BARREL_LENGTH + 4, 2, 2, 3);
+  g.fillStyle = mid;
+  g.fillRect(BARREL_LENGTH + 4, 3, 2, 1);
+  g.fillStyle = light;
+  g.fillRect(BARREL_LENGTH + 4, 2, 2, 1);
+  return { image, pivotX: 6, pivotY: 4 };
+}
+
+// Underground strata: six bands from topsoil down to the magma core, with
+// desaturated earth tones that read as distinct geological layers without
+// the harsh saturation of the previous four-band palette.
 export const STRATA = [
-  { max: 6, base: '#a08b72', dark: '#8a7660', light: '#c0b09a' },
-  { max: 55, base: '#d97a3a', dark: '#c4652c', light: '#e8935a' },
-  { max: 220, base: '#6d4a2f', dark: '#5a3a24', light: '#7f5a3a' },
-  { max: Infinity, base: '#e0512a', dark: '#c23f1f', light: '#f26b3d' },
+  { max: 4,  base: '#9c8a70', dark: '#82715a', light: '#b8a890' }, // topsoil
+  { max: 14, base: '#7a5c3e', dark: '#624a30', light: '#94724e'}, // subsoil clay
+  { max: 45, base: '#5e4630', dark: '#4a3624', light: '#755a3e'}, // packed earth
+  { max: 120, base: '#4a3828', dark: '#382a1e', light: '#5e4834'}, // deep rock
+  { max: 260, base: '#3a2a20', dark: '#2a1e16', light: '#4e3a2c'}, // bedrock
+  { max: Infinity, base: '#c04020', dark: '#a03018', light: '#d85830' }, // magma core (desaturated)
 ];
 
 export function strataBand(depth) {
