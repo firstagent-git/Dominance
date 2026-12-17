@@ -404,7 +404,7 @@ export function createRenderer(canvas) {
       ctx.strokeStyle = 'rgba(79,195,247,0.9)';
       ctx.lineWidth = 2;
       ctx.beginPath();
-      ctx.arc(Math.round(t.x + up.x * (TANK_HALF_H + 2)), Math.round(t.y + up.y * (TANK_HALF_H + 2)), 18, 0, Math.PI * 2);
+      ctx.arc(Math.round(t.x + up.x * (TANK_HALF_H + 2)), Math.round(t.y + up.y * (TANK_HALF_H + 2)), 36, 0, Math.PI * 2);
       ctx.stroke();
     }
   }
