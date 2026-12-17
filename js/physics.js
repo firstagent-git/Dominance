@@ -112,7 +112,11 @@ export function explode(state, cx, cy, radius, maxDamage, { carve = true, weapon
     const d = Math.hypot(t.x - cx, t.y - TANK_HALF_H - cy);
     if (d <= radius) {
       let dmg = Math.round(maxDamage * (1 - d / radius) + maxDamage * 0.25);
-      if (t.shield) dmg = Math.round(dmg * 0.3);
+      if (t.shield) {
+        dmg = Math.round(dmg * 0.3);
+        t.shield = false; // one hit breaks the shield
+        t.shieldTurns = 0;
+      }
       t.hp -= dmg;
       events.push({ type: 'damage', tank: t, amount: dmg, x: t.x, y: t.y - TANK_HALF_H });
       if (t.hp <= 0) {
