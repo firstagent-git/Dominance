@@ -267,11 +267,15 @@ function segmentHitsTank(state, x0, y0, x1, y1, owner, age) {
     if (t.index === owner && age < 0.25) continue;
     const cx = t.x;
     const cy = t.y - TANK_HALF_H;
+    // A shielded tank is protected by the whole shield bubble (radius 36, same
+    // as the renderer draws it): enemy projectiles are stopped and destroyed
+    // at the bubble edge instead of flying through to the hull.
+    const hitR = t.shield ? 36 : TANK_HALF_W;
     let u = lenSq > 0 ? ((cx - x0) * dx + (cy - y0) * dy) / lenSq : 0;
     u = Math.max(0, Math.min(1, u));
     const px = x0 + dx * u;
     const py = y0 + dy * u;
-    if (Math.hypot(px - cx, py - cy) <= TANK_HALF_W) return t;
+    if (Math.hypot(px - cx, py - cy) <= hitR) return t;
   }
   return null;
 }
