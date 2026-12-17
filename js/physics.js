@@ -8,6 +8,8 @@ export const GRAVITY = 340; // px/s^2 at the surface, directed at the planet cen
 export const TANK_SCALE = 1.3; // tank collision & display size relative to the classic 26x18 tank
 export const TANK_HALF_W = 13 * TANK_SCALE;
 export const TANK_HALF_H = 9 * TANK_SCALE;
+export const BARREL_LENGTH = 15;
+export const BARREL_MOUNT_OFFSET = TANK_HALF_H * 2 - 1;
 
 // Projectiles that get farther than R * ESCAPE_FACTOR from the planet center (or
 // far above the world) are lost in space and count as out of bounds. With
