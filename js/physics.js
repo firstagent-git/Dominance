@@ -113,7 +113,7 @@ export function explode(state, cx, cy, radius, maxDamage, { carve = true, weapon
     if (d <= radius) {
       let dmg = Math.round(maxDamage * (1 - d / radius) + maxDamage * 0.25);
       if (t.shield) {
-        dmg = Math.round(dmg * 0.3);
+        dmg = 0; // a shield absorbs the hit completely
         t.shield = false; // one hit breaks the shield
         t.shieldTurns = 0;
       }
