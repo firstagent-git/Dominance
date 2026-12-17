@@ -40,7 +40,9 @@ export function makeRng(seed) {
   };
 }
 
-// 1D value noise with smooth interpolation, seeded.
+// 1D value noise with smootherstep interpolation, seeded.
+// Smootherstep (6f^5 - 15f^4 + 10f^3) has continuous first and second derivatives,
+// giving softer transitions than classic smoothstep.
 function makeNoise1D(seed, cellSize) {
   const rng = makeRng(seed);
   const values = new Map();
@@ -52,30 +54,35 @@ function makeNoise1D(seed, cellSize) {
     const p = x / cellSize;
     const i = Math.floor(p);
     const f = p - i;
-    const u = f * f * (3 - 2 * f);
+    const u = f * f * f * (f * (f * 6 - 15) + 10); // smootherstep
     return at(i) * (1 - u) + at(i + 1) * u;
   };
 }
 
-// Ridged variant of the value noise: folds smooth noise into sharp crests, so the
-// terrain reads as mountain ridges instead of rounded hills.
-function makeRidgedNoise1D(seed, cellSize) {
+// Ridged variant of the value noise: folds smooth noise into crests, so the
+// terrain reads as mountain ridges instead of rounded hills. A power curve
+// softens the sharp peaks produced by the raw absolute-value fold.
+function makeRidgedNoise1D(seed, cellSize, sharpness = 1.4) {
   const n = makeNoise1D(seed, cellSize);
   return (x) => {
     const v = n(x);
-    return 1 - Math.abs(2 * v - 1);
+    const r = 1 - Math.abs(2 * v - 1);
+    return Math.pow(r, sharpness);
   };
 }
 
 // Generate the planet surface: the base sphere arc plus seeded mountain ranges
 // added radially on top of it (positive elevation = outward = mountain).
+// Only the largest octave uses ridged noise for defined ridgelines; smaller
+// octaves use smooth noise so foothills and fine detail stay rounded rather
+// than spiky. A light smoothing pass removes any remaining single-pixel jaggies.
 export function generateTerrain(seed, width = WORLD_W, height = WORLD_H) {
   const rng = makeRng(seed);
   const g = planetGeometry(width, height);
-  const n1 = makeRidgedNoise1D(seed ^ 0x9e3779b9, 220); // big ridges
-  const n2 = makeRidgedNoise1D(seed ^ 0x85ebca6b, 90); // medium peaks
-  const n3 = makeRidgedNoise1D(seed ^ 0xc2b2ae35, 34); // crags
-  const n4 = makeRidgedNoise1D(seed ^ 0x27d4eb2f, 14); // fine detail
+  const n1 = makeRidgedNoise1D(seed ^ 0x9e3779b9, 220, 1.35); // big ridges (softened)
+  const n2 = makeNoise1D(seed ^ 0x85ebca6b, 90);               // medium hills (smooth)
+  const n3 = makeNoise1D(seed ^ 0xc2b2ae35, 34);               // crags (smooth)
+  const n4 = makeNoise1D(seed ^ 0x27d4eb2f, 14);               // fine detail (smooth)
   const amp = height * 0.31; // mountain amplitude on top of the base arc
   const heights = new Array(width);
   const phase1 = rng() * 1000;
@@ -84,14 +91,22 @@ export function generateTerrain(seed, width = WORLD_W, height = WORLD_H) {
     const phi = columnAngle(x, g);
     const e =
       (n1(x + phase1) - 0.5) * amp +
-      (n2(x + phase2) - 0.5) * amp * 0.45 +
-      (n3(x) - 0.5) * amp * 0.18 +
-      (n4(x) - 0.5) * amp * 0.08;
+      (n2(x + phase2) - 0.5) * amp * 0.40 +
+      (n3(x) - 0.5) * amp * 0.10 +
+      (n4(x) - 0.5) * amp * 0.03;
     const r = g.R + e; // surface radius at this angle
     const y = g.cy - r * Math.cos(phi);
     heights[x] = Math.max(40, Math.min(height, y)); // edges may reach the bottom corners
   }
-  return heights;
+  // Light 3-tap smoothing pass to remove single-pixel jaggies while
+  // preserving the overall mountain shapes.
+  const smoothed = new Array(width);
+  for (let x = 0; x < width; x++) {
+    const prev = heights[Math.max(0, x - 1)];
+    const next = heights[Math.min(width - 1, x + 1)];
+    smoothed[x] = (prev + heights[x] * 2 + next) / 4;
+  }
+  return smoothed;
 }
 
 export function clampX(x, width) {
