@@ -1,8 +1,8 @@
 // Canvas renderer for the planet world. Visual only — all rules live in game.js.
 import { surfaceY, planetGeometry, makeRng, columnAngle, WORLD_W, WORLD_H } from './terrain.js';
-import { TANK_HALF_H } from './physics.js';
+import { TANK_HALF_H, BARREL_MOUNT_OFFSET } from './physics.js';
 import { launchDirection, tankUp } from './weapons.js';
-import { makeTankSprite, STRATA, strataBand, SPRITES, isReady, getUpgradeSprite } from './sprites.js';
+import { makeTankSprite, makeBarrelSprite, STRATA, strataBand, SPRITES, isReady, getUpgradeSprite } from './sprites.js';
 import { upgradeSizePx, getValidPlacementXs } from './upgrades.js';
 
 export function createRenderer(canvas) {
@@ -10,6 +10,7 @@ export function createRenderer(canvas) {
   ctx.imageSmoothingEnabled = false;
 
   const tankSprites = new Map();
+  const barrelSprites = new Map();
   const rng = makeRng(1234);
   const clouds = Array.from({ length: 7 }, () => ({
     x: rng() * (WORLD_W + 240),
@@ -46,6 +47,14 @@ export function createRenderer(canvas) {
       tankSprites.set(color, s);
     }
     return tankSprites.get(color);
+  }
+
+  function getBarrelSprite(color, active) {
+    const key = `${color}:${active ? 1 : 0}`;
+    if (!barrelSprites.has(key)) {
+      barrelSprites.set(key, makeBarrelSprite(color, active));
+    }
+    return barrelSprites.get(key);
   }
 
   function drawSprite(img, x, y) {
@@ -591,20 +600,13 @@ export function createRenderer(canvas) {
       const angle = aiming ? state.aim.angle : (t.barrelAngle ?? 45);
       const up = tankUp(t, g);
       const dir = launchDirection(t, angle, g);
-      // mounted on the very top of the hull (turret)
-      const bx = t.x + up.x * (TANK_HALF_H * 2 - 1);
-      const by = t.y + up.y * (TANK_HALF_H * 2 - 1);
-      const len = 24;
-      const w = 3;
+      const bx = t.x + up.x * BARREL_MOUNT_OFFSET;
+      const by = t.y + up.y * BARREL_MOUNT_OFFSET;
+      const barrel = getBarrelSprite(t.player.color, aiming);
       ctx.save();
       ctx.translate(Math.round(bx), Math.round(by));
       ctx.rotate(Math.atan2(dir.y, dir.x));
-      ctx.fillStyle = aiming ? '#546e7a' : '#455a64';
-      ctx.fillRect(0, -Math.round(w / 2), len, w);
-      ctx.fillStyle = aiming ? '#90a4ae' : '#607d8b';
-      ctx.fillRect(0, -Math.round(w / 2), len, 1);
-      ctx.fillStyle = '#263238';
-      ctx.fillRect(len - 3, -Math.round(w / 2) - 1, 3, w + 2);
+      ctx.drawImage(barrel.image, -barrel.pivotX, -barrel.pivotY);
       ctx.restore();
     }
   }
