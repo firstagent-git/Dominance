@@ -1,7 +1,7 @@
 // Sprites. Moveable sprites (tanks, projectiles, fire) are PNG files in
 // assets/sprites/ (generate them with `node tools/gen-sprites.mjs`).
 // Background/UI art (ground, clouds, icons) is still drawn procedurally.
-import { TANK_SCALE } from './physics.js';
+import { TANK_SCALE, BARREL_LENGTH } from './physics.js';
 
 function makeCanvas(w, h) {
   const c = document.createElement('canvas');
@@ -151,6 +151,39 @@ export function makeTankSprite(base) {
   }
   g.putImageData(data, 0, 0);
   return c;
+}
+
+function shadeRgb(rgb, factor) {
+  return `rgb(${rgb.map((v) => Math.min(255, Math.round(v * factor))).join(',')})`;
+}
+
+export function makeBarrelSprite(base, active = false) {
+  const n = parseInt(base.slice(1), 16);
+  const rgb = [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+  const dark = shadeRgb(rgb, 0.55);
+  const mid = shadeRgb(rgb, 1);
+  const light = shadeRgb(rgb, active ? 1.6 : 1.35);
+  const image = makeCanvas(BARREL_LENGTH + 6, 7);
+  const g = image.getContext('2d');
+  g.fillStyle = dark;
+  g.fillRect(4, 2, 4, 5);
+  g.fillRect(3, 3, 6, 3);
+  g.fillStyle = mid;
+  g.fillRect(4, 3, 4, 3);
+  g.fillRect(5, 2, 2, 4);
+  g.fillStyle = light;
+  g.fillRect(5, 2, 2, 1);
+  g.fillStyle = mid;
+  g.fillRect(6, 4, BARREL_LENGTH - 2, 1);
+  g.fillStyle = light;
+  g.fillRect(6, 3, BARREL_LENGTH - 2, 1);
+  g.fillStyle = dark;
+  g.fillRect(BARREL_LENGTH + 4, 2, 2, 3);
+  g.fillStyle = mid;
+  g.fillRect(BARREL_LENGTH + 4, 3, 2, 1);
+  g.fillStyle = light;
+  g.fillRect(BARREL_LENGTH + 4, 2, 2, 1);
+  return { image, pivotX: 6, pivotY: 4 };
 }
 
 // Underground strata: six bands from topsoil down to the magma core, with
