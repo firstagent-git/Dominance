@@ -78,6 +78,8 @@ export function createRenderer(canvas) {
     c.clearRect(0, 0, WORLD_W, WORLD_H);
 
     // --- Pass 1: underground strata bands ---
+    // Use floor/ceil (not round) so fractional heights never leave a 1px gap
+    // between the strata fill and the surface cover drawn on top.
     for (let x = 0; x < WORLD_W; x++) {
       const y0 = heights[x];
       const dx = x - g.cx;
@@ -89,11 +91,13 @@ export function createRenderer(canvas) {
         const yEnd = disc > 0 ? g.cy - Math.sqrt(disc) : WORLD_H + 1;
         const end = Math.min(WORLD_H, Math.max(yStart, yEnd));
         if (end > yStart) {
+          const sy = Math.floor(yStart);
+          const ey = Math.ceil(end);
           c.fillStyle = band.base;
-          c.fillRect(x, Math.round(yStart), 1, Math.round(end - yStart));
+          c.fillRect(x, sy, 1, ey - sy);
           if (depth > 0) {
             c.fillStyle = band.dark;
-            c.fillRect(x, Math.round(yStart), 1, 1);
+            c.fillRect(x, sy, 1, 1);
           }
         }
         yStart = Math.max(yStart, yEnd);
@@ -106,7 +110,7 @@ export function createRenderer(canvas) {
     const srng = makeRng(7);
     for (let i = 0; i < 3000; i++) {
       const x = Math.floor(srng() * WORLD_W);
-      const y = heights[x] + Math.floor(srng() * (WORLD_H - heights[x]));
+      const y = Math.round(heights[x]) + Math.floor(srng() * (WORLD_H - heights[x]));
       const dx = x - g.cx;
       const depth = g.R - Math.hypot(dx, g.cy - y);
       const band = strataBand(depth);
@@ -179,7 +183,7 @@ export function createRenderer(canvas) {
     const srf = makeRng(99);
 
     for (let x = 0; x < WORLD_W; x++) {
-      const y = heights[x];
+      const y = Math.round(heights[x]);
       if (y >= WORLD_H) continue;
       const t = (elev[x] - eMin) / span;
       const jitter = (srf() - 0.5) * 0.06;
@@ -293,7 +297,7 @@ export function createRenderer(canvas) {
     // A subtle blue-cyan glow on the topmost pixel of each column, strongest
     // where the terrain is flat (horizon-like) and fading on steep slopes.
     for (let x = 0; x < WORLD_W; x++) {
-      const y = heights[x];
+      const y = Math.round(heights[x]);
       if (y >= WORLD_H) continue;
       const flatness = 1 - Math.min(1, Math.abs(slope[x]) / 3);
       const rimAlpha = 0.12 + flatness * 0.18;
@@ -303,7 +307,7 @@ export function createRenderer(canvas) {
 
     // --- Pass 9: subsurface shadow line (softened) ---
     c.fillStyle = 'rgba(0,0,0,0.18)';
-    for (let x = 0; x < WORLD_W; x++) c.fillRect(x, heights[x] + 10, 1, 1);
+    for (let x = 0; x < WORLD_W; x++) c.fillRect(x, Math.round(heights[x]) + 10, 1, 1);
 
     for (const s of scorches) paintScorch(c, s);
     terrainDirty = false;
