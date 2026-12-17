@@ -314,7 +314,7 @@ function updateFires(state) {
       if (Math.hypot(t.x - f.x, t.y - TANK_HALF_H - f.y) < 16) {
         let dmg = Math.round(f.dps);
         if (t.shield) {
-          dmg = Math.max(1, Math.round(dmg * 0.3));
+          dmg = 0; // a shield absorbs the hit completely
           t.shield = false; // one hit breaks the shield
           t.shieldTurns = 0;
         }
