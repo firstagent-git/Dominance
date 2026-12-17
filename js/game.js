@@ -39,7 +39,7 @@ export function createGame({ playerConfigs, seed = 1, width = WORLD_W, height = 
     }
     return {
       index: p.index, player: p, x: spot.x, y: spot.y, hp: TANK_HP,
-      alive: true, facing: rng() < 0.5 ? -1 : 1, shield: false,
+      alive: true, facing: rng() < 0.5 ? -1 : 1, shield: false, shieldTurns: 0,
       barrelAngle: 45,
       weapon: 'shell', ammo, unlocked, counted: false,
     };
@@ -96,7 +96,11 @@ export function advanceTurn(state) {
     if (!state.players[p.owner]?.alive) { p.parked = false; p.flightDistance = 0; }
   }
   const t = state.tanks[idx];
-  t.shield = false; // shield lasts until the owner's next turn
+  // Shield lasts 3 of the owner's turns or until it takes a hit.
+  if (t.shield) {
+    t.shieldTurns--;
+    if (t.shieldTurns <= 0) t.shield = false;
+  }
   state.phase = 'aim';
   // Remember this tank's barrel position from its previous turn.
   state.aim = { angle: t.barrelAngle ?? 45, power: 60 };
@@ -202,6 +206,7 @@ export function fire(state, { angle, power } = {}) {
       state.projectiles.push(e.p);
     } else if (e.kind === 'shield') {
       t.shield = true;
+      t.shieldTurns = 3;
       state.events.push({ type: 'shield', tank: t.index, x: t.x, y: t.y - 20 });
     } else if (e.kind === 'skip') {
       state.events.push({ type: 'skip', tank: t.index });
@@ -304,7 +309,11 @@ function updateFires(state) {
       if (!t.alive) continue;
       if (Math.hypot(t.x - f.x, t.y - TANK_HALF_H - f.y) < 16) {
         let dmg = Math.round(f.dps);
-        if (t.shield) dmg = Math.max(1, Math.round(dmg * 0.3));
+        if (t.shield) {
+          dmg = Math.max(1, Math.round(dmg * 0.3));
+          t.shield = false; // one hit breaks the shield
+          t.shieldTurns = 0;
+        }
         t.hp -= dmg;
         if (t.hp <= 0 && t.alive) {
           t.alive = false;
