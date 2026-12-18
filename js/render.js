@@ -54,7 +54,7 @@ export function createRenderer(canvas) {
     if (!barrelSprites.has(key)) {
       barrelSprites.set(key, makeBarrelSprite(color, active));
     }
-    return barrelSprites.get(color);
+    return barrelSprites.get(key);
   }
 
   function drawSprite(img, x, y) {
@@ -720,3 +720,4 @@ export function createRenderer(canvas) {
     clearScorches() { scorches.length = 0; terrainDirty = true; },
   };
 }
+
