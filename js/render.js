@@ -54,7 +54,7 @@ export function createRenderer(canvas) {
     if (!barrelSprites.has(key)) {
       barrelSprites.set(key, makeBarrelSprite(color, active));
     }
-    return barrelSprites.get(key);
+    return barrelSprites.get(color);
   }
 
   function drawSprite(img, x, y) {
@@ -100,7 +100,11 @@ export function createRenderer(canvas) {
         const yEnd = disc > 0 ? g.cy - Math.sqrt(disc) : WORLD_H + 1;
         const end = Math.min(WORLD_H, Math.max(yStart, yEnd));
         if (end > yStart) {
-          const sy = Math.floor(yStart);
+          // Never start above the surface-cover row (pass 7 rounds the surface
+          // height): a band top line left there shows as a dark 1px layer on
+          // top of the grass. Columns too low for a cover row keep the old
+          // floor behavior so the bottom screen edge stays filled.
+          const sy = Math.max(Math.floor(yStart), Math.min(Math.round(y0), WORLD_H - 1));
           const ey = Math.ceil(end);
           c.fillStyle = band.base;
           c.fillRect(x, sy, 1, ey - sy);
@@ -124,7 +128,10 @@ export function createRenderer(canvas) {
       const depth = g.R - Math.hypot(dx, g.cy - y);
       const band = strataBand(depth);
       c.fillStyle = srng() < 0.5 ? band.dark : band.light;
-      c.fillRect(x, y, srng() < 0.25 ? 2 : 1, 1);
+      const wide = srng() < 0.25;
+      c.fillRect(x, y, 1, 1);
+      // a 2px speckle must not spill above the neighbor column's surface cover
+      if (wide && x + 1 < WORLD_W && y >= Math.round(heights[x + 1])) c.fillRect(x + 1, y, 1, 1);
     }
 
     // --- Pass 3: depth shading gradient ---
@@ -191,6 +198,22 @@ export function createRenderer(canvas) {
     const ROCK_COLORS = ['#8d8a86', '#7b7874', '#9a9690', '#6e6a66', '#a5a09a'];
     const srf = makeRng(99);
 
+    // Grass thickness tier per column, box-blurred along x. A smooth tier
+    // keeps the lower edge of the grass from fringing between adjacent
+    // columns while still varying along the landscape.
+    const tierRng = makeRng(511);
+    const tierRaw = new Float32Array(WORLD_W);
+    for (let x = 0; x < WORLD_W; x++) tierRaw[x] = tierRng();
+    const grassTier = new Float32Array(WORLD_W);
+    for (let x = 0; x < WORLD_W; x++) {
+      let sum = 0, n = 0;
+      for (let d = -2; d <= 2; d++) {
+        const xx = x + d;
+        if (xx >= 0 && xx < WORLD_W) { sum += tierRaw[xx]; n++; }
+      }
+      grassTier[x] = sum / n;
+    }
+
     for (let x = 0; x < WORLD_W; x++) {
       const y = Math.round(heights[x]);
       if (y >= WORLD_H) continue;
@@ -251,8 +274,9 @@ export function createRenderer(canvas) {
       } else if (tj > ROCK_T - ROCK_TRANSITION) {
         // --- Grass/rock transition: patchy rock among grass ---
         const gi = Math.min(GRASS.length - 1, Math.floor((t / ROCK_T) * GRASS.length));
+        const thick = 6 + Math.round(grassTier[x] * 3);
         c.fillStyle = GRASS[gi];
-        c.fillRect(x, y, 1, 4 + Math.round(srf() * 2));
+        c.fillRect(x, y, 1, thick);
         if (srf() < 0.4) {
           c.fillStyle = ROCK_COLORS[Math.floor(srf() * ROCK_COLORS.length)];
           c.fillRect(x, y, 1, 1 + Math.round(srf() * 2));
@@ -261,11 +285,12 @@ export function createRenderer(canvas) {
           c.fillRect(x, y, 1, 1);
         }
         c.fillStyle = '#6b4a2b';
-        c.fillRect(x, y + 5, 1, 2);
+        c.fillRect(x, y + thick, 1, 2);
       } else {
         // --- Pure grass ---
         const gi = Math.min(GRASS.length - 1, Math.floor((t / ROCK_T) * GRASS.length));
-        const thick = 5 + Math.round(srf() * 4);
+        // 50% thicker than the old 5 + rand(4) (avg 10.5px vs 7px).
+        const thick = 9 + Math.round(grassTier[x] * 3);
         c.fillStyle = GRASS[gi];
         c.fillRect(x, y, 1, thick);
         // sunny top highlight
@@ -274,7 +299,7 @@ export function createRenderer(canvas) {
           : '#9be36a';
         c.fillRect(x, y, 1, 1);
         // dark undergrowth pixels
-        if (srf() < 0.3) {
+        if (srf() < 0.15) {
           c.fillStyle = '#2e6b22';
           c.fillRect(x, y + 1 + Math.floor(srf() * (thick - 2)), 1, 1);
         }
@@ -315,8 +340,10 @@ export function createRenderer(canvas) {
     }
 
     // --- Pass 9: subsurface shadow line (softened) ---
+    // Kept below the grass + soil cover (up to ~15px deep) so it never
+    // cuts a dark line through the grass itself.
     c.fillStyle = 'rgba(0,0,0,0.18)';
-    for (let x = 0; x < WORLD_W; x++) c.fillRect(x, Math.round(heights[x]) + 10, 1, 1);
+    for (let x = 0; x < WORLD_W; x++) c.fillRect(x, Math.round(heights[x]) + 16, 1, 1);
 
     for (const s of scorches) paintScorch(c, s);
     terrainDirty = false;
@@ -693,4 +720,3 @@ export function createRenderer(canvas) {
     clearScorches() { scorches.length = 0; terrainDirty = true; },
   };
 }
-
