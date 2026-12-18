@@ -1,8 +1,10 @@
 # Dominance
 
-A modern, pixel-art, turn-based artillery game inspired by the DOS classic *Tank Wars*.
-Up to **4 players** battle on a procedurally generated, destructible hilly landscape.
+A modern, pixel-art, turn-based artillery game. Up to **4 players** battle on a procedurally generated, destructible hilly landscape.
 The last tank force standing wins.
+There are two distinct mechanics, that make this game a lot more tactical:
+1. Every weapon has a **different flight speeds.** So not all of them arrive still in the same turn
+2. You only start with one weapon. You have to **build upgrades** to get the other weapons. But be aware, the upgrades can also be destroyed
 
 Runs in any modern browser (deployed on **GitHub Pages**) and on **Linux**.
 
