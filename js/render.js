@@ -484,6 +484,7 @@ export function createRenderer(canvas) {
   const TRAIL_STYLE = {
     missile: { len: 22, color: '200,200,210', size: 2, puff: true },
     napalm: { len: 14, color: '255,120,20', size: 2 },
+    napalm_plane: { len: 20, color: '220,220,230', size: 1, puff: true },
     default: { len: 16, color: '255,240,200', size: 1 },
   };
   function updateAndDrawTrails(projectiles, t) {
@@ -678,6 +679,56 @@ export function createRenderer(canvas) {
     }
   }
 
+  // Draw the napalm delivery plane as a top-down heavy bomber (nose pointing
+  // +x in local coordinates), rotated to face its direction of travel: during
+  // ascend it points radially outward, during cruise along its velocity.
+  function drawPlane(p, g) {
+    const angle = (p.phase === 'ascend')
+      ? Math.atan2(p.y - g.cy, p.x - g.cx)
+      : Math.atan2(p.vy, p.vx);
+    ctx.save();
+    ctx.translate(Math.round(p.x), Math.round(p.y));
+    ctx.rotate(angle);
+
+    // Horizontal tail stabilizers (under the fuselage)
+    ctx.fillStyle = '#b8c0d4';
+    ctx.fillRect(-13, -6, 4, 12);
+
+    // Main wings: broad, constant-chord span
+    ctx.fillStyle = '#c8d0e0';
+    ctx.fillRect(-4, -12, 8, 24);
+    ctx.fillStyle = '#aeb8cc';
+    ctx.fillRect(-4, -12, 8, 2); // wing-tip shading
+    ctx.fillRect(-4, 10, 8, 2);
+
+    // Four engine nacelles (two per wing) with spinning propeller disks
+    ctx.fillStyle = '#6a7284';
+    for (const ey of [-9, -5, 5, 9]) ctx.fillRect(1, ey - 1, 6, 3);
+    ctx.fillStyle = 'rgba(255,255,255,0.55)';
+    for (const ey of [-9, -5, 5, 9]) ctx.fillRect(7, ey - 2, 1, 5);
+
+    // Fuselage (over the wings)
+    ctx.fillStyle = '#e4e8f2';
+    ctx.fillRect(-13, -2, 26, 4);
+
+    // Bomb bay doors: dark seam mid-fuselage
+    ctx.fillStyle = '#9aa2b4';
+    ctx.fillRect(-3, -2, 6, 4);
+    ctx.fillStyle = '#5a6274';
+    ctx.fillRect(-3, 0, 6, 1);
+
+    // Cockpit canopy and bombardier nose glass
+    ctx.fillStyle = '#4fc3f7';
+    ctx.fillRect(4, -2, 4, 4);
+    ctx.fillRect(11, -1, 2, 2);
+
+    // Vertical tail fin
+    ctx.fillStyle = '#98a2b8';
+    ctx.fillRect(-13, -1, 3, 2);
+
+    ctx.restore();
+  }
+
   function draw(state, t, dt) {
     const g = state.planet || planetGeometry(state.width, state.height);
     updateParticles(dt, g);
@@ -703,6 +754,7 @@ export function createRenderer(canvas) {
     updateAndDrawTrails(state.projectiles, t);
     for (const p of state.projectiles) {
       if (p.type === 'missile') drawSprite(SPRITES.missile, p.x - 5, p.y - 2);
+      else if (p.type === 'napalm_plane') drawPlane(p, g);
       else drawSprite(p.type === 'napalm' ? SPRITES.napalm : SPRITES.shell, p.x - 2, p.y - 2);
     }
 
@@ -720,4 +772,5 @@ export function createRenderer(canvas) {
     clearScorches() { scorches.length = 0; terrainDirty = true; },
   };
 }
+
 
