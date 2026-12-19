@@ -159,7 +159,7 @@ export function fireWeapon(weapon, tank, angleDeg, power, planet = planetGeometr
           direction,
           targetDist: flightDist,
           flownDist: 0,
-          flightSpeed: null,
+          flightSpeed: weapon.flightSpeed,
           flightDistance: 0,
           parked: false,
           radius: 0,
