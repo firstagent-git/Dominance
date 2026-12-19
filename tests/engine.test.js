@@ -426,15 +426,13 @@ test('napalm plane direction follows aim angle (left/right)', () => {
   assert.equal(left.effects[0].p.direction, -1);
 });
 
-test('napalm plane power scales flight distance within the config flightSpeed range', () => {
+test('napalm plane power defines flight distance', () => {
   const state = createGame({ playerConfigs: [{ name: 'A' }, { name: 'B' }], seed: 602 });
   const t = state.tanks[0];
-  const napalm = getWeapon('napalm');
-  const low = fireWeapon(napalm, t, 90, 25, state.planet, state.heights, state.width);
-  const high = fireWeapon(napalm, t, 90, 100, state.planet, state.heights, state.width);
+  const low = fireWeapon(getWeapon('napalm'), t, 90, 25, state.planet, state.heights, state.width);
+  const high = fireWeapon(getWeapon('napalm'), t, 90, 100, state.planet, state.heights, state.width);
   assert.ok(low.effects[0].p.targetDist < high.effects[0].p.targetDist);
-  assert.ok(Math.abs(high.effects[0].p.targetDist - napalm.flightSpeed * state.width) < 1e-9, 'power 100 = flightSpeed * world width');
-  assert.ok(high.effects[0].p.targetDist < state.width, 'plane cannot cross the whole screen in one turn');
+  assert.ok(Math.abs(high.effects[0].p.targetDist - state.width) < 1e-9, 'power 100 = full world width');
 });
 
 test('plane ascends radially to cruise altitude above all terrain', () => {
@@ -496,7 +494,7 @@ test('plane arrives after flying targetDist and releases payload', () => {
   t.ammo.napalm = 2;
   t.weapon = 'napalm';
   const angle = t.x > state.width / 2 ? 135 : 45; // fly toward world center
-  fire(state, { angle, power: 30 });
+  fire(state, { angle, power: 20 });
   assert.equal(state.phase, 'resolving');
   // Run the simulation until the plane releases its payload
   let sawRelease = false;
@@ -518,7 +516,7 @@ test('napalm payload is highly affected by wind (windFactor > 1)', () => {
   t.ammo.napalm = 2;
   t.weapon = 'napalm';
   const angle = t.x > state.width / 2 ? 135 : 45; // fly toward world center
-  fire(state, { angle, power: 30 });
+  fire(state, { angle, power: 20 });
   // Run until payload is released
   for (let i = 0; i < 60 * 30; i++) {
     update(state, 1 / 60);
@@ -539,7 +537,7 @@ test('napalm releases multiple bomblets that fan out in the air', () => {
   t.ammo.napalm = 2;
   t.weapon = 'napalm';
   const angle = t.x > state.width / 2 ? 135 : 45; // fly toward world center
-  fire(state, { angle, power: 30 });
+  fire(state, { angle, power: 20 });
   // Run until the bomblets are released
   let bomblets = [];
   for (let i = 0; i < 60 * 30; i++) {
@@ -565,7 +563,7 @@ test('napalm bomblets land across ~2.4x tank width (20% narrower than 3x)', () =
   t.weapon = 'napalm';
   state.wind = 0; // deterministic spread measurement
   const angle = t.x > state.width / 2 ? 135 : 45; // fly toward world center
-  fire(state, { angle, power: 30 });
+  fire(state, { angle, power: 20 });
   // Run the full pipeline: plane ascend + cruise, bomblet release and fall
   for (let i = 0; i < 60 * 30 && state.phase === 'resolving'; i++) {
     update(state, 1 / 60);
