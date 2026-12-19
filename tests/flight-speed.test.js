@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createGame, fire, update, selectWeapon, forceSkip } from '../js/game.js';
-import { WEAPONS } from '../js/weapons.js';
+import { WEAPONS, getWeapon } from '../js/weapons.js';
 
 const configs = [{ name: 'A' }, { name: 'B' }];
 function tickUntil(state, predicate, limit = 3000) {
@@ -51,4 +51,19 @@ test('weapon flight-speed table matches design', () => {
   const expected = { shell: 0.35, grenade: 0.25, shotgun: null, missile: 0.60,
     bunker: 0.25, napalm: 0.25, shield: null, skip: null };
   assert.deepEqual(Object.fromEntries(WEAPONS.map((w) => [w.id, w.flightSpeed])), expected);
+});
+
+test('napalm plane cannot cross the whole screen in one turn (config flightSpeed caps distance)', () => {
+  const state = createGame({ playerConfigs: configs, seed: 812 });
+  const t = state.tanks[0];
+  t.unlocked.push('napalm');
+  t.ammo.napalm = 2;
+  selectWeapon(state, 'napalm');
+  fire(state, { angle: 90, power: 100 });
+  const plane = state.projectiles[0];
+  assert.equal(plane.type, 'napalm_plane');
+  const maxDist = getWeapon('napalm').flightSpeed * state.width;
+  assert.ok(plane.targetDist <= maxDist + 1e-6, `targetDist ${plane.targetDist} <= config range ${maxDist}`);
+  assert.ok(plane.targetDist < state.width, 'plane cannot cross the whole screen at full power');
+  tickUntil(state, () => state.phase === 'aim');
 });
