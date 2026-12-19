@@ -260,17 +260,16 @@ export function damageAt(d, radius, maxDamage) {
 // the planet center). It is unaffected by wind and gravity. When it has
 // flown its target distance (set by shot power), it releases the napalm.
 
-export const PLANE_SPEED = 260; // px/s tangential cruise speed (fallback when flightSpeed is not set)
+export const PLANE_SPEED = 260; // px/s tangential cruise speed
 export const PLANE_ASCEND_SPEED = 200; // px/s radial ascend speed
 export const PLANE_CRUISE_ALT = 200; // px above the base sphere surface (clears all mountains)
 
 // Step a napalm plane by dt. Returns { arrived, x, y } — arrived=true when the
 // plane has flown its target distance and should release its payload.
 // Mutates p.x/p.y/p.vx/p.vy/p.phase/p.flownDist.
-export function stepPlane(p, width, height, dt) {
+export function stepPlane(p, width, height, dt, distanceLimit = Infinity) {
   const g = planetGeometry(width, height);
   const cruiseR = g.R + PLANE_CRUISE_ALT;
-  const cruiseSpeed = p.flightSpeed != null ? p.flightSpeed * width : PLANE_SPEED;
   const dx = p.x - g.cx;
   const dy = p.y - g.cy;
   const dist = Math.hypot(dx, dy) || 1;
@@ -285,48 +284,38 @@ export function stepPlane(p, width, height, dt) {
       p.x = g.cx + ux * cruiseR;
       p.y = g.cy + uy * cruiseR;
       p.phase = 'cruise';
-      p.vx = -uy * p.direction * cruiseSpeed;
-      p.vy = ux * p.direction * cruiseSpeed;
+      p.vx = -uy * p.direction * PLANE_SPEED;
+      p.vy = ux * p.direction * PLANE_SPEED;
     } else {
       p.x += ux * step;
       p.y += uy * step;
     }
     p.age += dt;
-    return { arrived: false, x: p.x, y: p.y };
+    return { arrived: false, budget: false, distance: 0, x: p.x, y: p.y };
   }
 
   // Cruise phase: fly tangentially at constant orbital radius.
-  const move = cruiseSpeed * dt;
   const remaining = p.targetDist - p.flownDist;
-  if (remaining <= move) {
-    // Destination reached: advance the final fraction and report arrival.
-    const frac = move > 0 ? remaining / move : 0;
-    p.x += p.vx * dt * frac;
-    p.y += p.vy * dt * frac;
-    const ndx = p.x - g.cx;
-    const ndy = p.y - g.cy;
-    const nd = Math.hypot(ndx, ndy) || 1;
-    p.x = g.cx + (ndx / nd) * cruiseR;
-    p.y = g.cy + (ndy / nd) * cruiseR;
-    p.flownDist = p.targetDist;
-    p.age += dt * frac;
-    return { arrived: true, x: p.x, y: p.y };
-  }
-
-  // Normal cruise step: move along the tangent, then project back onto the
-  // cruise sphere so altitude relative to the planet center stays constant.
-  p.x += p.vx * dt;
-  p.y += p.vy * dt;
+  if (remaining <= 0) return { arrived: true, budget: false, distance: 0, x: p.x, y: p.y };
+  if (distanceLimit <= 0) return { arrived: false, budget: true, distance: 0, x: p.x, y: p.y };
+  const wanted = PLANE_SPEED * dt;
+  const move = Math.min(wanted, distanceLimit, remaining);
+  const frac = wanted > 0 ? move / wanted : 0;
+  const arrived = remaining <= move;
+  p.x += p.vx * dt * frac;
+  p.y += p.vy * dt * frac;
   const ndx = p.x - g.cx;
   const ndy = p.y - g.cy;
   const nd = Math.hypot(ndx, ndy) || 1;
   p.x = g.cx + (ndx / nd) * cruiseR;
   p.y = g.cy + (ndy / nd) * cruiseR;
-  const nux = ndx / nd;
-  const nuy = ndy / nd;
-  p.vx = -nuy * p.direction * cruiseSpeed;
-  p.vy = nux * p.direction * cruiseSpeed;
-  p.flownDist += move;
-  p.age += dt;
-  return { arrived: false, x: p.x, y: p.y };
+  if (!arrived) {
+    const nux = ndx / nd;
+    const nuy = ndy / nd;
+    p.vx = -nuy * p.direction * PLANE_SPEED;
+    p.vy = nux * p.direction * PLANE_SPEED;
+  }
+  p.flownDist = arrived ? p.targetDist : p.flownDist + move;
+  p.age += dt * frac;
+  return { arrived, budget: !arrived && move >= distanceLimit, distance: move, x: p.x, y: p.y };
 }
