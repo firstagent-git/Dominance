@@ -238,12 +238,12 @@ function impactProjectile(state, p) {
       break;
     case 'napalm': {
       explode(state, p.x, p.y, p.radius, p.maxDamage, { weapon: p.type });
-      // Burn area covers roughly 3x the tank width, centered on the impact point.
-      const burnWidth = TANK_HALF_W * 2 * 3;
-      const n = p.napalm || 7;
+      // Each bomblet starts a single fire where it lands. The stick of bomblets
+      // released by the plane has already fanned out in the air, so the fires
+      // cover the target area without any extra spread here.
+      const n = p.napalm || 1;
       for (let i = 0; i < n; i++) {
-        const spread = n > 1 ? (i / (n - 1) - 0.5) * burnWidth : 0;
-        const fx = p.x + spread + (state.rng() * 2 - 1) * 6;
+        const fx = p.x + (state.rng() * 2 - 1) * 4;
         const fy = surfaceY(state.heights, fx, state.width);
         state.fires.push({ x: fx, y: fy, until: state.turn + 3, dps: 9, owner: p.owner, born: state.turn });
       }
@@ -294,24 +294,31 @@ function updateProjectiles(state, dt) {
       // Unaffected by wind, gravity, terrain, and tanks.
       const res = stepPlane(p, state.width, state.height, dt);
       if (res.arrived) {
-        // Destination reached: release the napalm payload. The payload inherits
-        // a fraction of the plane's velocity and is highly affected by wind.
+        // Destination reached: release a stick of bomblets that fan out during
+        // descent, so the napalm is already spreading while still in the air.
+        // The bomblets land across ~2.4x tank width (20% narrower than the old
+        // single-payload burst) and each starts a fire where it lands.
         state.events.push({ type: 'napalm_release', x: p.x, y: p.y });
-        spawned.push({
-          x: p.x, y: p.y,
-          vx: p.vx * 0.2, vy: p.vy * 0.2,
-          age: 0,
-          weapon: 'napalm',
-          owner: p.owner,
-          type: 'napalm',
-          flightSpeed: null,
-          flightDistance: 0,
-          parked: false,
-          radius: 18,
-          maxDamage: 12,
-          napalm: 7,
-          windFactor: 4,
-        });
+        const BOMBLETS = 5;
+        const FAN_STEP = 22; // px/s horizontal velocity step between bomblets
+        for (let i = 0; i < BOMBLETS; i++) {
+          const fan = (i - (BOMBLETS - 1) / 2) * FAN_STEP;
+          spawned.push({
+            x: p.x, y: p.y,
+            vx: p.vx * 0.2 + fan, vy: p.vy * 0.2,
+            age: 0,
+            weapon: 'napalm',
+            owner: p.owner,
+            type: 'napalm',
+            flightSpeed: null,
+            flightDistance: 0,
+            parked: false,
+            radius: 10,
+            maxDamage: 5,
+            napalm: 1,
+            windFactor: 4,
+          });
+        }
       } else {
         survivors.push(p);
       }

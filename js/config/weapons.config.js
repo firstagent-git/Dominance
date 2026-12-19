@@ -16,7 +16,7 @@ export const WEAPON_CONFIG = [
     desc: 'Drills into the ground, huge crater',
     startsUnlocked: false, buildable: true, buildTurns: 4, sprite: 'upgrade_bunker.png' },
   { id: 'napalm', name: 'Napalm', ammo: 2, power: 0.75, flightSpeed: null,
-    desc: 'Plane bombing run; fire covers 3x tank width',
+    desc: 'Bomber plane; bomblets spread fire in the air',
     startsUnlocked: false, buildable: true, buildTurns: 4, sprite: 'upgrade_napalm.png' },
   { id: 'shield', name: 'Shield', ammo: 3, power: 0, flightSpeed: null,
     desc: 'Blocks most damage until your next turn',

@@ -679,32 +679,53 @@ export function createRenderer(canvas) {
     }
   }
 
-  // Draw the napalm delivery plane as a small pixel-art aircraft, rotated to
-  // face its direction of travel. During ascend it points radially outward;
-  // during cruise it points along its tangential velocity.
+  // Draw the napalm delivery plane as a top-down heavy bomber (nose pointing
+  // +x in local coordinates), rotated to face its direction of travel: during
+  // ascend it points radially outward, during cruise along its velocity.
   function drawPlane(p, g) {
-    let angle;
-    if (p.phase === 'ascend') {
-      // Point radially outward (away from planet center), plus 90° so the
-      // plane's nose (drawn along +x) faces the direction of travel.
-      angle = Math.atan2(p.y - g.cy, p.x - g.cx) + Math.PI / 2;
-    } else {
-      angle = Math.atan2(p.vy, p.vx);
-    }
+    const angle = (p.phase === 'ascend')
+      ? Math.atan2(p.y - g.cy, p.x - g.cx)
+      : Math.atan2(p.vy, p.vx);
     ctx.save();
     ctx.translate(Math.round(p.x), Math.round(p.y));
     ctx.rotate(angle);
-    // fuselage
-    ctx.fillStyle = '#e8ecff';
-    ctx.fillRect(-7, -1, 14, 2);
-    // wings
-    ctx.fillRect(-2, -5, 4, 10);
-    // tail fin
-    ctx.fillStyle = '#b0b8d0';
-    ctx.fillRect(-7, -3, 3, 6);
-    // nose (orange warhead marker)
-    ctx.fillStyle = '#ff8f00';
-    ctx.fillRect(5, -1, 2, 2);
+
+    // Horizontal tail stabilizers (under the fuselage)
+    ctx.fillStyle = '#b8c0d4';
+    ctx.fillRect(-13, -6, 4, 12);
+
+    // Main wings: broad, constant-chord span
+    ctx.fillStyle = '#c8d0e0';
+    ctx.fillRect(-4, -12, 8, 24);
+    ctx.fillStyle = '#aeb8cc';
+    ctx.fillRect(-4, -12, 8, 2); // wing-tip shading
+    ctx.fillRect(-4, 10, 8, 2);
+
+    // Four engine nacelles (two per wing) with spinning propeller disks
+    ctx.fillStyle = '#6a7284';
+    for (const ey of [-9, -5, 5, 9]) ctx.fillRect(1, ey - 1, 6, 3);
+    ctx.fillStyle = 'rgba(255,255,255,0.55)';
+    for (const ey of [-9, -5, 5, 9]) ctx.fillRect(7, ey - 2, 1, 5);
+
+    // Fuselage (over the wings)
+    ctx.fillStyle = '#e4e8f2';
+    ctx.fillRect(-13, -2, 26, 4);
+
+    // Bomb bay doors: dark seam mid-fuselage
+    ctx.fillStyle = '#9aa2b4';
+    ctx.fillRect(-3, -2, 6, 4);
+    ctx.fillStyle = '#5a6274';
+    ctx.fillRect(-3, 0, 6, 1);
+
+    // Cockpit canopy and bombardier nose glass
+    ctx.fillStyle = '#4fc3f7';
+    ctx.fillRect(4, -2, 4, 4);
+    ctx.fillRect(11, -1, 2, 2);
+
+    // Vertical tail fin
+    ctx.fillStyle = '#98a2b8';
+    ctx.fillRect(-13, -1, 3, 2);
+
     ctx.restore();
   }
 

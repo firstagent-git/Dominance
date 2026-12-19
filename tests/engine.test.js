@@ -493,7 +493,8 @@ test('plane arrives after flying targetDist and releases payload', () => {
   t.unlocked.push('napalm');
   t.ammo.napalm = 2;
   t.weapon = 'napalm';
-  fire(state, { angle: 90, power: 30 });
+  const angle = t.x > state.width / 2 ? 135 : 45; // fly toward world center
+  fire(state, { angle, power: 30 });
   assert.equal(state.phase, 'resolving');
   // Run the simulation until the plane releases its payload
   let sawRelease = false;
@@ -514,7 +515,8 @@ test('napalm payload is highly affected by wind (windFactor > 1)', () => {
   t.unlocked.push('napalm');
   t.ammo.napalm = 2;
   t.weapon = 'napalm';
-  fire(state, { angle: 90, power: 30 });
+  const angle = t.x > state.width / 2 ? 135 : 45; // fly toward world center
+  fire(state, { angle, power: 30 });
   // Run until payload is released
   for (let i = 0; i < 60 * 30; i++) {
     update(state, 1 / 60);
@@ -528,30 +530,54 @@ test('napalm payload is highly affected by wind (windFactor > 1)', () => {
   assert.fail('payload was never released');
 });
 
-test('napalm impact spreads fires over ~3x tank width', () => {
+test('napalm releases multiple bomblets that fan out in the air', () => {
+  const state = createGame({ playerConfigs: [{ name: 'A' }, { name: 'B' }], seed: 606 });
+  const t = state.tanks[0];
+  t.unlocked.push('napalm');
+  t.ammo.napalm = 2;
+  t.weapon = 'napalm';
+  const angle = t.x > state.width / 2 ? 135 : 45; // fly toward world center
+  fire(state, { angle, power: 30 });
+  // Run until the bomblets are released
+  let bomblets = [];
+  for (let i = 0; i < 60 * 30; i++) {
+    update(state, 1 / 60);
+    drainEvents(state);
+    bomblets = state.projectiles.filter((p) => p.type === 'napalm');
+    if (bomblets.length > 0) break;
+  }
+  assert.ok(bomblets.length > 1, `multiple bomblets released (got ${bomblets.length})`);
+  // Distinct horizontal velocities -> the stick visibly spreads during descent
+  const vxs = bomblets.map((b) => b.vx);
+  const vxSpread = Math.max(...vxs) - Math.min(...vxs);
+  assert.ok(vxSpread > 10, `bomblets fan out (vx spread ${vxSpread.toFixed(1)})`);
+  // Every bomblet is highly wind-affected
+  for (const b of bomblets) assert.ok(b.windFactor > 1, `windFactor ${b.windFactor} > 1`);
+});
+
+test('napalm bomblets land across ~2.4x tank width (20% narrower than 3x)', () => {
   const state = createGame({ playerConfigs: [{ name: 'A' }, { name: 'B' }], seed: 605 });
-  const tankWidth = TANK_HALF_W * 2;
-  const expectedWidth = tankWidth * 3;
-  // Directly simulate a napalm payload impact
-  const p = {
-    x: state.width / 2, y: 100,
-    vx: 0, vy: 0, age: 0,
-    weapon: 'napalm', owner: 0, type: 'napalm',
-    radius: 18, maxDamage: 12, napalm: 7,
-    flightSpeed: null, flightDistance: 0, parked: false,
-  };
-  state.projectiles.push(p);
-  state.phase = 'resolving';
-  // Run until impact
-  for (let i = 0; i < 60 * 10 && state.projectiles.length > 0; i++) {
+  const t = state.tanks[0];
+  t.unlocked.push('napalm');
+  t.ammo.napalm = 2;
+  t.weapon = 'napalm';
+  state.wind = 0; // deterministic spread measurement
+  const angle = t.x > state.width / 2 ? 135 : 45; // fly toward world center
+  fire(state, { angle, power: 30 });
+  // Run the full pipeline: plane ascend + cruise, bomblet release and fall
+  for (let i = 0; i < 60 * 30 && state.phase === 'resolving'; i++) {
     update(state, 1 / 60);
     drainEvents(state);
   }
-  assert.ok(state.fires.length > 0, 'fires were created');
+  assert.ok(state.fires.length >= 4, `fires were created (got ${state.fires.length})`);
   const xs = state.fires.map((f) => f.x);
   const spread = Math.max(...xs) - Math.min(...xs);
-  // Allow some tolerance for jitter and edge clamping
-  assert.ok(spread >= expectedWidth * 0.5, `fire spread ${spread.toFixed(1)} >= ${(expectedWidth * 0.5).toFixed(1)}`);
-  assert.ok(spread <= expectedWidth * 1.5, `fire spread ${spread.toFixed(1)} <= ${(expectedWidth * 1.5).toFixed(1)}`);
+  const tankWidth = TANK_HALF_W * 2;
+  const expected = tankWidth * 2.4;
+  // Generous tolerance: fall height varies with terrain under the release point
+  assert.ok(spread >= expected * 0.4, `fire spread ${spread.toFixed(1)} >= ${(expected * 0.4).toFixed(1)}`);
+  assert.ok(spread <= expected * 1.6, `fire spread ${spread.toFixed(1)} <= ${(expected * 1.6).toFixed(1)}`);
+  // 20% narrower than the old 3x-tank-width burst
+  assert.ok(spread < tankWidth * 3, `spread ${spread.toFixed(1)} narrower than 3x tank width (${(tankWidth * 3).toFixed(1)})`);
 });
 
