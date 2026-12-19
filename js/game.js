@@ -292,7 +292,9 @@ function updateProjectiles(state, dt) {
     if (p.type === 'napalm_plane') {
       // Plane flight: ascend radially, then cruise at constant orbital altitude.
       // Unaffected by wind, gravity, terrain, and tanks.
-      const res = stepPlane(p, state.width, state.height, dt);
+      const remaining = p.flightSpeed == null ? Infinity : Math.max(0, p.flightSpeed * state.width - p.flightDistance);
+      const res = stepPlane(p, state.width, state.height, dt, remaining);
+      p.flightDistance += res.distance || 0;
       if (res.arrived) {
         // Destination reached: release a stick of bomblets that fan out during
         // descent, so the napalm is already spreading while still in the air.
@@ -320,6 +322,7 @@ function updateProjectiles(state, dt) {
           });
         }
       } else {
+        if (res.budget) p.parked = true;
         survivors.push(p);
       }
       continue;
