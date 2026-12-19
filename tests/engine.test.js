@@ -426,13 +426,15 @@ test('napalm plane direction follows aim angle (left/right)', () => {
   assert.equal(left.effects[0].p.direction, -1);
 });
 
-test('napalm plane power defines flight distance', () => {
+test('napalm plane power scales flight distance within the config flightSpeed range', () => {
   const state = createGame({ playerConfigs: [{ name: 'A' }, { name: 'B' }], seed: 602 });
   const t = state.tanks[0];
-  const low = fireWeapon(getWeapon('napalm'), t, 90, 25, state.planet, state.heights, state.width);
-  const high = fireWeapon(getWeapon('napalm'), t, 90, 100, state.planet, state.heights, state.width);
+  const napalm = getWeapon('napalm');
+  const low = fireWeapon(napalm, t, 90, 25, state.planet, state.heights, state.width);
+  const high = fireWeapon(napalm, t, 90, 100, state.planet, state.heights, state.width);
   assert.ok(low.effects[0].p.targetDist < high.effects[0].p.targetDist);
-  assert.ok(Math.abs(high.effects[0].p.targetDist - state.width) < 1e-9, 'power 100 = full world width');
+  assert.ok(Math.abs(high.effects[0].p.targetDist - napalm.flightSpeed * state.width) < 1e-9, 'power 100 = flightSpeed * world width');
+  assert.ok(high.effects[0].p.targetDist < state.width, 'plane cannot cross the whole screen in one turn');
 });
 
 test('plane ascends radially to cruise altitude above all terrain', () => {
