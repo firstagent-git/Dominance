@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createGame, fire, update, selectWeapon, forceSkip } from '../js/game.js';
+import { createGame, fire, update, selectWeapon, forceSkip, drainEvents } from '../js/game.js';
 import { WEAPONS, getWeapon } from '../js/weapons.js';
 
 const configs = [{ name: 'A' }, { name: 'B' }];
@@ -53,7 +53,7 @@ test('weapon flight-speed table matches design', () => {
   assert.deepEqual(Object.fromEntries(WEAPONS.map((w) => [w.id, w.flightSpeed])), expected);
 });
 
-test('napalm plane cannot cross the whole screen in one turn (config flightSpeed caps distance)', () => {
+test('napalm plane parks at the per-turn limit and releases only at the power-selected distance', () => {
   const state = createGame({ playerConfigs: configs, seed: 812 });
   const t = state.tanks[0];
   t.unlocked.push('napalm');
@@ -61,9 +61,35 @@ test('napalm plane cannot cross the whole screen in one turn (config flightSpeed
   selectWeapon(state, 'napalm');
   fire(state, { angle: 90, power: 100 });
   const plane = state.projectiles[0];
+  const budget = getWeapon('napalm').flightSpeed * state.width;
   assert.equal(plane.type, 'napalm_plane');
-  const maxDist = getWeapon('napalm').flightSpeed * state.width;
-  assert.ok(plane.targetDist <= maxDist + 1e-6, `targetDist ${plane.targetDist} <= config range ${maxDist}`);
-  assert.ok(plane.targetDist < state.width, 'plane cannot cross the whole screen at full power');
-  tickUntil(state, () => state.phase === 'aim');
+  assert.equal(plane.targetDist, state.width);
+  let releases = 0;
+  const resolveTurn = () => {
+    for (let i = 0; i < 3000 && state.phase === 'resolving'; i++) {
+      update(state, 1 / 60);
+      for (const e of drainEvents(state)) if (e.type === 'napalm_release') releases++;
+    }
+    assert.equal(state.phase, 'aim', 'turn resolved');
+  };
+
+  resolveTurn();
+  assert.equal(releases, 0, 'no payload when the first turn budget is spent');
+  assert.ok(plane.parked, 'plane parks instead of dropping at the per-turn limit');
+  assert.ok(plane.flightDistance <= budget + 1e-6);
+  assert.ok(plane.flownDist < plane.targetDist);
+  const before = { x: plane.x, y: plane.y, flown: plane.flownDist };
+  for (let i = 0; i < 60; i++) update(state, 1 / 60);
+  assert.deepEqual({ x: plane.x, y: plane.y, flown: plane.flownDist }, before, 'plane stays parked on the opponent turn');
+
+  for (let turn = 0; turn < 5 && releases === 0; turn++) {
+    if (state.current !== 0) forceSkip(state);
+    assert.equal(state.current, 0);
+    forceSkip(state);
+    assert.equal(plane.parked, false, 'owner action resumes the plane');
+    assert.equal(plane.flightDistance, 0, 'owner action grants a fresh per-turn budget');
+    resolveTurn();
+  }
+  assert.ok(releases > 0, 'payload is released after flying the power-selected distance over multiple turns');
+  assert.ok(plane.flownDist >= plane.targetDist);
 });
