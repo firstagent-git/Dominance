@@ -143,10 +143,10 @@ export function fireWeapon(weapon, tank, angleDeg, power, planet = planetGeometr
       // Napalm is delivered by a small plane, not fired from the barrel.
       // The plane ascends radially to a safe cruise altitude, flies tangentially
       // at constant orbital radius (unaffected by wind/gravity), and releases the
-      // napalm payload when it reaches its destination. Power scales the distance
-      // within the maximum range per turn defined by flightSpeed in the config.
+      // napalm payload when it reaches its destination. Power defines the total
+      // cruise distance; flightSpeed limits how much of it is flown per turn.
       const direction = angleDeg <= 90 ? 1 : -1;
-      const flightDist = (power / 100) * (weapon.flightSpeed ?? 1) * width;
+      const flightDist = (power / 100) * width;
       effects.push({
         kind: 'projectile',
         p: {
