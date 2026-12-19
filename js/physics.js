@@ -260,7 +260,7 @@ export function damageAt(d, radius, maxDamage) {
 // the planet center). It is unaffected by wind and gravity. When it has
 // flown its target distance (set by shot power), it releases the napalm.
 
-export const PLANE_SPEED = 260; // px/s tangential cruise speed
+export const PLANE_SPEED = 260; // px/s tangential cruise speed (fallback when flightSpeed is not set)
 export const PLANE_ASCEND_SPEED = 200; // px/s radial ascend speed
 export const PLANE_CRUISE_ALT = 200; // px above the base sphere surface (clears all mountains)
 
@@ -270,6 +270,7 @@ export const PLANE_CRUISE_ALT = 200; // px above the base sphere surface (clears
 export function stepPlane(p, width, height, dt) {
   const g = planetGeometry(width, height);
   const cruiseR = g.R + PLANE_CRUISE_ALT;
+  const cruiseSpeed = p.flightSpeed != null ? p.flightSpeed * width : PLANE_SPEED;
   const dx = p.x - g.cx;
   const dy = p.y - g.cy;
   const dist = Math.hypot(dx, dy) || 1;
@@ -284,8 +285,8 @@ export function stepPlane(p, width, height, dt) {
       p.x = g.cx + ux * cruiseR;
       p.y = g.cy + uy * cruiseR;
       p.phase = 'cruise';
-      p.vx = -uy * p.direction * PLANE_SPEED;
-      p.vy = ux * p.direction * PLANE_SPEED;
+      p.vx = -uy * p.direction * cruiseSpeed;
+      p.vy = ux * p.direction * cruiseSpeed;
     } else {
       p.x += ux * step;
       p.y += uy * step;
@@ -295,7 +296,7 @@ export function stepPlane(p, width, height, dt) {
   }
 
   // Cruise phase: fly tangentially at constant orbital radius.
-  const move = PLANE_SPEED * dt;
+  const move = cruiseSpeed * dt;
   const remaining = p.targetDist - p.flownDist;
   if (remaining <= move) {
     // Destination reached: advance the final fraction and report arrival.
@@ -323,10 +324,9 @@ export function stepPlane(p, width, height, dt) {
   p.y = g.cy + (ndy / nd) * cruiseR;
   const nux = ndx / nd;
   const nuy = ndy / nd;
-  p.vx = -nuy * p.direction * PLANE_SPEED;
-  p.vy = nux * p.direction * PLANE_SPEED;
+  p.vx = -nuy * p.direction * cruiseSpeed;
+  p.vy = nux * p.direction * cruiseSpeed;
   p.flownDist += move;
   p.age += dt;
   return { arrived: false, x: p.x, y: p.y };
 }
-
